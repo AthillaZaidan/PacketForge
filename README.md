@@ -14,7 +14,7 @@ Malaikat ke-11, Ireul, telah menginfeksi dan menghancurkan seluruh protokol komu
 
 ## Prerequisites & Setup
 
-* **Bahasa Pemrograman:** [Isi dengan bahasa pilihan kelompok Anda, e.g., Python, C++, Go].
+* **Bahasa Pemrograman:** C++.
 * Pilihan bahasa pemrograman memengaruhi *Language Multiplier* pada penilaian akhir.
 * Penggunaan *Large Language Models* (LLM) diizinkan sebagai asisten belajar, namun setiap baris kode wajib dipahami seutuhnya.
 * Gagal menjelaskan alur eksekusi saat demonstrasi akan dianggap sebagai plagiarisme.
