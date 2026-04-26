@@ -93,7 +93,7 @@ Makefile        # Script build dan run utama
 
 Silakan sesuaikan sesuai kontribusi final tim:
 
-- Made Branenda Jordhy (13524026)
-- Muhammad Nur Majiid (13524028)
-- Jason Edward Salim (13524034)
-- Athilla Zaidan Zidna Fann (13524068)
+- Made Branenda Jordhy (13524026) : hehehe
+- Muhammad Nur Majiid (13524028) : milestone 0, CLI, JSON load/save
+- Jason Edward Salim (13524034) : hehehe
+- Athilla Zaidan Zidna Fann (13524068) : hehehe
