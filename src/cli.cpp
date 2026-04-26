@@ -1,18 +1,252 @@
 #include "cli.hpp"
 
+#include "core/host_node.hpp"
+#include "core/interface.hpp"
+#include "core/router_node.hpp"
+#include "core/switch_node.hpp"
+
+#include <algorithm>
+#include <fstream>
 #include <iostream>
+#include <map>
+#include <sstream>
 #include <string>
 
-int magi::Cli::run() {
+namespace {
+
+bool parseEndpoint(const std::string& token, std::string& nodeName, int& port) {
+    const std::size_t separator = token.find(':');
+    if (separator == std::string::npos) {
+        nodeName = token;
+        port = 0;
+        return true;
+    }
+
+    nodeName = token.substr(0, separator);
+    try {
+        port = std::stoi(token.substr(separator + 1));
+    } catch (...) {
+        return false;
+    }
+    return true;
+}
+
+}
+
+bool tcb::Cli::executeLine(const std::string& line) {
+    std::istringstream iss(line);
+    std::string command;
+    iss >> command;
+
+    if (command.empty()) {
+        return true;
+    }
+
+    if (command == "help") {
+        printHelp();
+        return true;
+    }
+
+    if (command == "create") {
+        std::string type;
+        std::string name;
+        if (!(iss >> type >> name)) {
+            std::cout << "usage: create <type> <name>\n";
+            std::cout << "  type: host | switch | router\n";
+            return true;
+        }
+
+        NodeType nodeType;
+        if (!nodeTypeFromString(type, nodeType)) {
+            std::cout << "error: unknown node type '" << type << "'\n";
+            std::cout << "supported types: host, switch, router\n";
+            return true;
+        }
+
+        std::string message;
+        if (topology_.createNode(name, nodeType, message)) {
+            std::cout << message << "\n";
+        } else {
+            std::cout << "error: " << message << "\n";
+        }
+        return true;
+    }
+
+    if (command == "link") {
+        std::string endpointA;
+        std::string endpointB;
+        int delayMs = 0;
+
+        if (!(iss >> endpointA >> endpointB)) {
+            std::cout << "usage: link <device1> <device2> [delay_ms]\n";
+            std::cout << "  example: link H1 SW1:1\n";
+            return true;
+        }
+
+        if (!(iss >> delayMs)) {
+            delayMs = 0;
+        }
+
+        std::string nodeA, nodeB;
+        int portA = 0, portB = 0;
+        if (!parseEndpoint(endpointA, nodeA, portA) || !parseEndpoint(endpointB, nodeB, portB)) {
+            std::cout << "error: invalid endpoint format\n";
+            return true;
+        }
+
+        std::string message;
+        if (topology_.linkNodes(nodeA, portA, nodeB, portB, delayMs, message)) {
+            std::cout << message << "\n";
+        } else {
+            std::cout << "error: " << message << "\n";
+        }
+        return true;
+    }
+
+    if (command == "unlink") {
+        std::string endpointA;
+        std::string endpointB;
+
+        if (!(iss >> endpointA >> endpointB)) {
+            std::cout << "usage: unlink <device1> <device2>\n";
+            std::cout << "  example: unlink H1 SW1:1\n";
+            return true;
+        }
+
+        std::string nodeA, nodeB;
+        int portA = 0, portB = 0;
+        if (!parseEndpoint(endpointA, nodeA, portA) || !parseEndpoint(endpointB, nodeB, portB)) {
+            std::cout << "error: invalid endpoint format\n";
+            return true;
+        }
+
+        std::string message;
+        if (topology_.unlinkNodes(nodeA, portA, nodeB, portB, message)) {
+            std::cout << message << "\n";
+        } else {
+            std::cout << "error: " << message << "\n";
+        }
+        return true;
+    }
+
+    if (command == "save") {
+        std::string path;
+        if (!(iss >> path)) {
+            path = "topology.json";
+        }
+
+        std::string message;
+        if (topology_.saveToFile(path, message)) {
+            std::cout << message << "\n";
+        } else {
+            std::cout << "error: " << message << "\n";
+        }
+        return true;
+    }
+
+    if (command == "load") {
+        std::string path;
+        if (!(iss >> path)) {
+            path = "topology.json";
+        }
+
+        std::string message;
+        if (topology_.loadFromFile(path, message)) {
+            std::cout << message << "\n";
+        } else {
+            std::cout << "error: " << message << "\n";
+        }
+        return true;
+    }
+
+    if (command == "topology") {
+        std::cout << "nodes:\n";
+        std::map<std::string, const Node*> sortedNodes;
+        for (const auto& [name, node] : topology_.nodes()) {
+            sortedNodes.emplace(name, node.get());
+        }
+        if (sortedNodes.empty()) {
+            std::cout << "  (none)\n";
+        } else {
+            for (const auto& [name, node] : sortedNodes) {
+                std::cout << "  " << name << " [" << nodeTypeToString(node->type()) << "]";
+
+                if (const auto* host = dynamic_cast<const HostNode*>(node)) {
+                    if (!host->ipAddress().empty()) {
+                        std::cout << " ip: " << host->ipAddress();
+                    }
+                    if (!host->defaultGateway().empty()) {
+                        std::cout << ", gateway: " << host->defaultGateway();
+                    }
+                } else if (const auto* sw = dynamic_cast<const SwitchNode*>(node)) {
+                    std::cout << " ports: " << sw->numPorts();
+                    std::cout << ", vlans: " << sw->vlans().size();
+                } else if (const auto* router = dynamic_cast<const RouterNode*>(node)) {
+                    std::cout << " interfaces: " << node->interfaces().size();
+                    std::cout << ", routes: " << router->routingTable().size();
+                }
+
+                std::cout << "\n";
+            }
+        }
+
+        std::cout << "\nlinks:\n";
+        if (topology_.links().empty()) {
+            std::cout << "  (none)\n";
+        } else {
+            for (const auto& link : topology_.links()) {
+                const auto a = link->interfaceA();
+                const auto b = link->interfaceB();
+                const bool aIsHost = a->node()->type() == NodeType::Host;
+                const bool bIsHost = b->node()->type() == NodeType::Host;
+                const std::string endpointA = aIsHost
+                    ? a->node()->name()
+                    : (a->node()->name() + ":" + std::to_string(a->portNumber()));
+                const std::string endpointB = bIsHost
+                    ? b->node()->name()
+                    : (b->node()->name() + ":" + std::to_string(b->portNumber()));
+                std::cout << "  " << endpointA << " <-> " << endpointB
+                          << " (" << link->delayMs() << " ms)\n";
+            }
+        }
+
+        return true;
+    }
+
+    if (command == "exit" || command == "quit") {
+        return false;
+    }
+
+    std::cout << "unknown command: " << command << "\n";
+    std::cout << "type 'help' for available commands\n";
+    return true;
+}
+
+void tcb::Cli::printHelp() const {
+    std::cout << "available commands:\n";
+    std::cout << "  create <type> <name>\n";
+    std::cout << "    type: host | switch | router\n";
+    std::cout << "  link <device1> <device2> [delay_ms]\n";
+    std::cout << "    example: link H1 SW1:1\n";
+    std::cout << "  unlink <device1> <device2>\n";
+    std::cout << "    example: unlink H1 SW1:1\n";
+    std::cout << "  topology\n";
+    std::cout << "  save [filename]\n";
+    std::cout << "  load [filename]\n";
+    std::cout << "  help\n";
+    std::cout << "  quit\n";
+}
+
+int tcb::Cli::run() {
     std::string line;
 
-    std::cout << "Magi> ";
+    std::cout << "Tcb> ";
     while (std::getline(std::cin, line)) {
-        if (line == "exit" || line == "quit") {
+        if (!executeLine(line)) {
             break;
         }
 
-        std::cout << "Magi> ";
+        std::cout << "Tcb> ";
     }
 
     return 0;

@@ -1,6 +1,6 @@
 #include "cli.hpp"
 
 int main() {
-    magi::Cli cli;
+    tcb::Cli cli;
     return cli.run();
 }
