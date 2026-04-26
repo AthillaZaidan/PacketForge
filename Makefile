@@ -2,13 +2,15 @@ CXX ?= g++
 CXXFLAGS ?= -std=c++17 -Wall -Wextra -pedantic -Iinclude
 SRC_DIR := src
 BUILD_DIR := build
-TARGET := $(BUILD_DIR)/magi_system
+TARGET := $(BUILD_DIR)/tcb_system
 SOURCES := $(shell find $(SRC_DIR) -name '*.cpp' | sort)
 OBJECTS := $(patsubst $(SRC_DIR)/%.cpp,$(BUILD_DIR)/%.o,$(SOURCES))
 
-.PHONY: all run clean
+.PHONY: all build run clean
 
-all: $(TARGET)
+all: build
+
+build: $(TARGET)
 
 run: $(TARGET)
 	./$(TARGET)
