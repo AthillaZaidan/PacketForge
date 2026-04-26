@@ -1,0 +1,22 @@
+{
+  "hosts": [
+    {
+      "name": "H3",
+      "ip_address": "",
+      "default_gateway": ""
+    }
+  ],
+  "switches": [
+    {
+      "name": "SW2",
+      "num_ports": 24,
+      "vlans": []
+    }
+  ],
+  "routers": [
+
+  ],
+  "links": [
+
+  ]
+}
