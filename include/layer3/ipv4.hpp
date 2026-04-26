@@ -1,7 +1,7 @@
-#ifndef MAGI_LAYER3_IPV4_HPP
-#define MAGI_LAYER3_IPV4_HPP
+#ifndef TCB_LAYER3_IPV4_HPP
+#define TCB_LAYER3_IPV4_HPP
 
-namespace magi {
+namespace tcb {
 
 class Ipv4Packet {};
 

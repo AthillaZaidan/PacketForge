@@ -1,7 +1,7 @@
-#ifndef MAGI_LAYER4_UDP_HPP
-#define MAGI_LAYER4_UDP_HPP
+#ifndef TCB_LAYER4_UDP_HPP
+#define TCB_LAYER4_UDP_HPP
 
-namespace magi {
+namespace tcb {
 
 class UdpDatagram {};
 

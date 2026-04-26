@@ -1,7 +1,7 @@
-#ifndef MAGI_MIDDLEBOXES_NAT_HPP
-#define MAGI_MIDDLEBOXES_NAT_HPP
+#ifndef TCB_MIDDLEBOXES_NAT_HPP
+#define TCB_MIDDLEBOXES_NAT_HPP
 
-namespace magi {
+namespace tcb {
 
 class Nat {};
 

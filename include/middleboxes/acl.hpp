@@ -1,7 +1,7 @@
-#ifndef MAGI_MIDDLEBOXES_ACL_HPP
-#define MAGI_MIDDLEBOXES_ACL_HPP
+#ifndef TCB_MIDDLEBOXES_ACL_HPP
+#define TCB_MIDDLEBOXES_ACL_HPP
 
-namespace magi {
+namespace tcb {
 
 class Acl {};
 

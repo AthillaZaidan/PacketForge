@@ -1,7 +1,7 @@
-#ifndef MAGI_LAYER2_ARP_HPP
-#define MAGI_LAYER2_ARP_HPP
+#ifndef TCB_LAYER2_ARP_HPP
+#define TCB_LAYER2_ARP_HPP
 
-namespace magi {
+namespace tcb {
 
 class ArpCache {};
 

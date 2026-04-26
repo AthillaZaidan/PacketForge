@@ -1,7 +1,7 @@
-#ifndef MAGI_UTILS_VISUALIZER_HPP
-#define MAGI_UTILS_VISUALIZER_HPP
+#ifndef TCB_UTILS_VISUALIZER_HPP
+#define TCB_UTILS_VISUALIZER_HPP
 
-namespace magi {
+namespace tcb {
 
 class Visualizer {};
 

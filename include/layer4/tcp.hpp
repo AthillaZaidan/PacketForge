@@ -1,7 +1,7 @@
-#ifndef MAGI_LAYER4_TCP_HPP
-#define MAGI_LAYER4_TCP_HPP
+#ifndef TCB_LAYER4_TCP_HPP
+#define TCB_LAYER4_TCP_HPP
 
-namespace magi {
+namespace tcb {
 
 class TcpSegment {};
 

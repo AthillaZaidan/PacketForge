@@ -1,7 +1,7 @@
-#ifndef MAGI_LAYER3_ICMP_HPP
-#define MAGI_LAYER3_ICMP_HPP
+#ifndef TCB_LAYER3_ICMP_HPP
+#define TCB_LAYER3_ICMP_HPP
 
-namespace magi {
+namespace tcb {
 
 class IcmpMessage {};
 

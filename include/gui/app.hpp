@@ -1,7 +1,7 @@
-#ifndef MAGI_GUI_APP_HPP
-#define MAGI_GUI_APP_HPP
+#ifndef TCB_GUI_APP_HPP
+#define TCB_GUI_APP_HPP
 
-namespace magi {
+namespace tcb {
 
 class App {};
 
