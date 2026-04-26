@@ -1,48 +1,99 @@
-# MAGI System: OSI Layer Network Simulator
+# TCB System - OSI Layer Network Simulator
 
-***(Silahkan merombak file README.md ini sepuasnya kalian)***
+Simulator jaringan berbasis C++ untuk memodelkan komunikasi antar node pada beberapa layer OSI.
+Project ini menyediakan CLI interaktif untuk membuat topologi, menghubungkan perangkat, serta simpan/muat konfigurasi JSON.
 
-<p align="center">
-  <img src="https://raw.githubusercontent.com/TomaszRewak/MAGI/master/examples/example_1.gif" width=800/>
-</p>
+## Gambaran Project
 
-**STATUS: DARURAT LEVEL 1 (SITUASI MERAH)**
+Komponen utama yang ada di repository:
 
-**LOKASI: Markas Besar NERV, Tokyo-3 (Geofront)**
+- Core: node, interface, link, packet, topology. (completed)
+- Layer 2: Ethernet, ARP. (belum diimplementasikan)
+- Layer 3: IPv4, ICMP. (belum diimplementasikan)
+- Layer 4: TCP, UDP, TCP socket. (belum diimplementasikan)
+- Layer 7: DHCP server, DNS server, HTTP server, RIP, TCB socket. (belum diimplementasikan)
+- Middleboxes: ACL, NAT. (belum diimplementasikan)
+- CLI interaktif untuk manajemen topologi.
 
-Malaikat ke-11, Ireul, telah menginfeksi dan menghancurkan seluruh protokol komunikasi standar NERV. Komandan Ikari telah memberikan mandat mutlak: kru teknis elit Divisi Jaringan harus membangun kembali seluruh sistem komunikasi MAGI dari titik nol. Kehancuran Tokyo-3 menanti jika ada satu *bit* saja yang salah dalam implementasi ini.
+## Prasyarat
 
-## Prerequisites & Setup
+- OS: Linux (direkomendasikan).
+- Compiler: g++ dengan dukungan C++17.
+- Build tool: make.
 
-* **Bahasa Pemrograman:** C++.
-* Pilihan bahasa pemrograman memengaruhi *Language Multiplier* pada penilaian akhir.
-* Penggunaan *Large Language Models* (LLM) diizinkan sebagai asisten belajar, namun setiap baris kode wajib dipahami seutuhnya.
-* Gagal menjelaskan alur eksekusi saat demonstrasi akan dianggap sebagai plagiarisme.
-* **DILARANG** menggunakan API jaringan bawaan sistem operasi atau *library* simulasi jaringan pihak ketiga.
+Contoh instalasi dependency di Ubuntu/Debian:
 
-## Cara Menjalankan Program
+```bash
+sudo apt update
+sudo apt install -y build-essential make
+```
 
-* [Jelaskan langkah-langkah instalasi *dependencies* jika ada kelompok Anda menggunakan *library* eksternal khusus untuk antarmuka/visualisasi]
-* Simulator diwajibkan menyediakan sebuah `Makefile` atau skrip `run.sh` di *root repository*.
-* Asisten hanya akan mengeksekusi perintah `make run` atau `./run.sh` untuk memulai CLI Simulator.
-* Program tidak boleh berhenti secara otomatis, melainkan harus masuk ke mode *interactive prompt* (contoh: `Magi>`) untuk memuat konfigurasi JSON dan menerima instruksi jaringan.
+## Cara Build dan Run
 
-## Daftar Periksa Pencapaian (Milestones)
+Di root project:
 
-Centang (*checklist*) kotak di bawah ini sesuai dengan *layer* yang telah kelompok kalian selesaikan:
+```bash
+make build
+make run
+```
 
-* [ ] **Milestone 0: Fondasi Simulasi** - Pembuatan kelas fisik (*Interface*, *Link*), struktur dasar *Packet* yang mendukung konversi ke *byte* mentah, dan memuat topologi JSON.
-* [ ] **Milestone 1: Data Link Layer (L2)** - Implementasi *Ethernet Frame*, logika *Switching* (*VLAN-aware*), dan antrean IP Packet menggunakan *ARP Cache*.
-* [ ] **Milestone 2: Network Layer (L3)** - Implementasi resolusi *Longest Prefix Match Routing*, *Inter-VLAN Routing*, modifikasi parameter TTL, kalkulasi *Checksum* IPv4, dan pengiriman *ICMP Error Messages*.
-* [ ] **Milestone 3: Transport Layer (L4)** - Penyusunan *State Machine* TCP (*3-Way Handshake*, *Receive Buffers*, *4-Way Teardown*), protokol UDP, dan kalkulasi *Pseudo-Header*.
-* [ ] **Milestone 4: Application Layer (L7)** - Pembuatan *Wrapper API* `MagiSocket` untuk mengabstraksi komunikasi OS, serta perakitan layanan mandiri DHCP, DNS, dan server HTTP.
-* [ ] **Milestone 5: Fitur Bonus** - [Sebutkan fitur lanjutan yang kelompok Anda targetkan, misal: *Topology Visualizer*, *IP Fragmentation*, *ACL*, *NAT/PAT*, *RIPv2*, atau *Asynchronous Engine*].
+Target binary akan berada di:
+
+```text
+build/tcb_system
+```
+
+Untuk membersihkan hasil build:
+
+```bash
+make clean
+```
+
+## CLI Commands
+
+Setelah `make run`, program akan masuk ke prompt:
+
+```text
+Tcb>
+```
+
+Contoh sesi singkat:
+
+```text
+Tcb> create host H1
+Tcb> create switch SW1
+Tcb> link H1 SW1:1 10
+Tcb> topology
+Tcb> save test/topology.json
+Tcb> quit
+```
+
+## Status Milestone
+
+Status berikut disesuaikan dengan modul yang sudah tersedia di source code:
+
+- [x] Milestone 0: Fondasi simulasi (core class, packet, topology, load/save JSON).
+- [ ] Milestone 1: Layer 2 (Ethernet, ARP, switch).
+- [ ] Milestone 2: Layer 3 (IPv4, ICMP, router).
+- [ ] Milestone 3: Layer 4 (TCP, UDP, socket layer).
+- [ ] Milestone 4: Layer 7 (DHCP, DNS, HTTP, RIP, TCB socket).
+- [ ] Milestone 5: Bonus feature (ACL dan NAT module).
+
+## Struktur Direktori Singkat
+
+```text
+include/        # Header files per layer
+src/            # Implementasi source per layer
+test/           # Topologi dan data test JSON
+build/          # Output binary/object hasil kompilasi
+Makefile        # Script build dan run utama
+```
 
 ## Pembagian Tugas
 
-[Deskripsikan dengan jelas anggota kelompok dan *milestone* yang mereka kerjakan, ini wajib diisi sesuai instruksi pengumpulan repositori.]
+Silakan sesuaikan sesuai kontribusi final tim:
 
-* **Anggota 1 (NIM):** [Bagian yang dikerjakan]
-* **Anggota 2 (NIM):** [Bagian yang dikerjakan]
-* **Anggota 3 (NIM):** [Bagian yang dikerjakan]
-* **Anggota 4/5 (NIM):** [Bagian yang dikerjakan]
+- Made Branenda Jordhy (13524026)
+- Muhammad Nur Majiid (13524028)
+- Jason Edward Salim (13524034)
+- Athilla Zaidan Zidna Fann (13524068)
