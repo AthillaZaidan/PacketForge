@@ -46,4 +46,38 @@ std::vector<uint8_t> ARPMessage::toBytes() const {
     return bytes;
 }
 
+std::optional<ARPMessage> ARPMessage::fromBytes(const std::vector<uint8_t>& raw) {
+    if (raw.size() < 28) return std::nullopt;
+
+    // Verify Ethernet/IPv4 ARP
+    if (raw[0] != 0x00 || raw[1] != 0x01) return std::nullopt;
+    if (raw[2] != 0x08 || raw[3] != 0x00) return std::nullopt;
+    if (raw[4] != 0x06 || raw[5] != 0x04) return std::nullopt;
+
+    ARPMessage msg;
+    size_t offset = 6;
+
+    // Opcode
+    msg.opcode_ = (static_cast<uint16_t>(raw[offset]) << 8) | raw[offset + 1];
+    offset += 2;
+
+    // Sender MAC
+    msg.senderMac_.assign(raw.begin() + offset, raw.begin() + offset + 6);
+    offset += 6;
+
+    // Sender IP
+    msg.senderIp_ = bytesToIp(std::vector<uint8_t>(raw.begin() + offset, raw.begin() + offset + 4));
+    offset += 4;
+
+    // Target MAC
+    msg.targetMac_.assign(raw.begin() + offset, raw.begin() + offset + 6);
+    offset += 6;
+
+    // Target IP
+    msg.targetIp_ = bytesToIp(std::vector<uint8_t>(raw.begin() + offset, raw.begin() + offset + 4));
+    offset += 4;
+
+    return msg;
+}
+
 } // namespace tcb
