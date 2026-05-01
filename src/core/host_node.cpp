@@ -6,6 +6,25 @@
 
 #include <iostream>
 
+namespace {
+
+tcb::Interface* findFirstLinkedInterface(const tcb::Node* node) {
+    for (const auto& [port, iface] : node->interfaces()) {
+        if (iface && iface->link()) {
+            return iface.get();
+        }
+    }
+    return nullptr;
+}
+
+std::string stripCidr(const std::string& ipWithCidr) {
+    const std::size_t pos = ipWithCidr.find('/');
+    if (pos == std::string::npos) return ipWithCidr;
+    return ipWithCidr.substr(0, pos);
+}
+
+}
+
 namespace tcb {
 
 HostNode::HostNode(std::string name) : Node(std::move(name), NodeType::Host) {}
@@ -48,8 +67,8 @@ void HostNode::handleReceive(const Interface* fromInterface, const std::vector<u
 }
 
 void HostNode::handleArpRequest(const Interface* fromInterface, const ARPMessage& request) {
-    // Only reply if target IP matches our IP
-    if (request.targetIp() != ipAddress_) return;
+    // Only reply if target IP matches our IP (strip CIDR for comparison)
+    if (request.targetIp() != stripCidr(ipAddress_)) return;
 
     std::cout << "[" << name() << "] Received ARP Request for " << ipAddress_
               << ", sending ARP Reply (MAC: " << fromInterface->macAddress() << ").\n";
@@ -85,8 +104,8 @@ void HostNode::flushArpQueue(const std::string& ip) {
     std::cout << "[" << name() << "] Flushing " << packets.size()
               << " queued packet(s) for " << ip << ".\n";
 
-    auto iface = getInterface(1);
-    if (!iface || !iface->link()) return;
+    auto* iface = findFirstLinkedInterface(this);
+    if (!iface) return;
 
     std::string dstMac = arpCache_.getMac(ip);
     for (const auto& payload : packets) {
@@ -100,8 +119,8 @@ void HostNode::flushArpQueue(const std::string& ip) {
 }
 
 void HostNode::sendArpRequest(const std::string& targetIp) {
-    auto iface = getInterface(1);
-    if (!iface || !iface->link()) {
+    auto* iface = findFirstLinkedInterface(this);
+    if (!iface) {
         std::cout << "[" << name() << "] No link available to send ARP Request.\n";
         return;
     }
@@ -126,8 +145,8 @@ void HostNode::sendArpRequest(const std::string& targetIp) {
 
 void HostNode::sendPacketTo(const std::string& targetIp, uint16_t etherType, const std::vector<uint8_t>& payload) {
     if (arpCache_.hasEntry(targetIp)) {
-        auto iface = getInterface(1);
-        if (!iface || !iface->link()) return;
+        auto* iface = findFirstLinkedInterface(this);
+        if (!iface) return;
         std::string dstMac = arpCache_.getMac(targetIp);
         EthernetFrame frame;
         frame.setDstMac(macToBytes(dstMac));
