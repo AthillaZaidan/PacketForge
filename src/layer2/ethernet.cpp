@@ -34,4 +34,39 @@ std::vector<uint8_t> EthernetFrame::toBytes() const {
     return bytes;
 }
 
+std::optional<EthernetFrame> EthernetFrame::fromBytes(const std::vector<uint8_t>& raw) {
+    if (raw.size() < 14) return std::nullopt;
+
+    EthernetFrame frame;
+    size_t offset = 0;
+
+    // Destination MAC
+    frame.dstMac_.assign(raw.begin() + offset, raw.begin() + offset + 6);
+    offset += 6;
+
+    // Source MAC
+    frame.srcMac_.assign(raw.begin() + offset, raw.begin() + offset + 6);
+    offset += 6;
+
+    // Check for VLAN tag (TPID = 0x8100)
+    if (raw.size() >= offset + 2 && raw[offset] == 0x81 && raw[offset + 1] == 0x00) {
+        offset += 2; // skip TPID
+        uint16_t vlanId = (static_cast<uint16_t>(raw[offset]) << 8) | raw[offset + 1];
+        frame.vlanId_ = vlanId;
+        offset += 2;
+    }
+
+    // EtherType
+    if (raw.size() < offset + 2) return std::nullopt;
+    frame.etherType_ = (static_cast<uint16_t>(raw[offset]) << 8) | raw[offset + 1];
+    offset += 2;
+
+    // Payload
+    if (raw.size() > offset) {
+        frame.payload_.assign(raw.begin() + offset, raw.end());
+    }
+
+    return frame;
+}
+
 } // namespace tcb
