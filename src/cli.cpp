@@ -235,6 +235,22 @@ bool tcb::Cli::executeLine(const std::string& line) {
             }
         }
 
+        if (auto* host = dynamic_cast<HostNode*>(nodeIt->second.get())) {
+            if (subcommand == "arp") {
+                const auto& cache = host->arpCache();
+                std::cout << "ARP Cache for " << host->name() << ":\n";
+                const auto& entries = cache.entries();
+                if (entries.empty()) {
+                    std::cout << "  (empty)\n";
+                } else {
+                    for (const auto& [ip, mac] : entries) {
+                        std::cout << "  " << ip << " -> " << mac << "\n";
+                    }
+                }
+                return true;
+            }
+        }
+
         std::cout << "unknown subcommand '" << subcommand << "' for node " << command << "\n";
         return true;
     }
