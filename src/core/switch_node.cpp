@@ -1,5 +1,6 @@
 #include "core/switch_node.hpp"
 
+#include "core/interface.hpp"
 #include "layer2/ethernet.hpp"
 #include "utils/network_utils.hpp"
 
