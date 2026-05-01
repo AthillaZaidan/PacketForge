@@ -98,4 +98,48 @@ void HostNode::flushArpQueue(const std::string& ip) {
     }
 }
 
+void HostNode::sendArpRequest(const std::string& targetIp) {
+    auto iface = getInterface(1);
+    if (!iface || !iface->link()) {
+        std::cout << "[" << name() << "] No link available to send ARP Request.\n";
+        return;
+    }
+
+    std::cout << "[" << name() << "] Sending ARP Request for " << targetIp << "...\n";
+
+    ARPMessage request;
+    request.setOpcode(ARP_OPCODE_REQUEST);
+    request.setSenderMac(macToBytes(iface->macAddress()));
+    request.setSenderIp(ipAddress_);
+    request.setTargetMac(macToBytes("00:00:00:00:00:00"));
+    request.setTargetIp(targetIp);
+
+    EthernetFrame frame;
+    frame.setDstMac(macToBytes("FF:FF:FF:FF:FF:FF"));
+    frame.setSrcMac(macToBytes(iface->macAddress()));
+    frame.setEtherType(ETHER_TYPE_ARP);
+    frame.setPayload(request.toBytes());
+
+    iface->send(frame.toBytes());
+}
+
+void HostNode::sendPacketTo(const std::string& targetIp, uint16_t etherType, const std::vector<uint8_t>& payload) {
+    if (arpCache_.hasEntry(targetIp)) {
+        auto iface = getInterface(1);
+        if (!iface || !iface->link()) return;
+        std::string dstMac = arpCache_.getMac(targetIp);
+        EthernetFrame frame;
+        frame.setDstMac(macToBytes(dstMac));
+        frame.setSrcMac(macToBytes(iface->macAddress()));
+        frame.setEtherType(etherType);
+        frame.setPayload(payload);
+        iface->send(frame.toBytes());
+    } else {
+        std::cout << "[" << name() << "] ARP Cache miss for " << targetIp
+                  << ". Queueing packet and sending ARP Request.\n";
+        arpCache_.enqueuePacket(targetIp, payload);
+        sendArpRequest(targetIp);
+    }
+}
+
 } // namespace tcb
