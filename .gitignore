@@ -2,6 +2,7 @@ build/*
 *.pdf
 *.py
 *.json
+!test/*.json
 
 *.md
 !README.md
