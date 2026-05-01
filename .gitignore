@@ -2,3 +2,6 @@ build/*
 *.pdf
 *.py
 *.json
+
+*.md
+!README.md
