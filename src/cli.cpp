@@ -213,6 +213,32 @@ bool tcb::Cli::executeLine(const std::string& line) {
         return true;
     }
 
+    // Node-specific commands: <node_name> <subcommand>
+    auto nodeIt = topology_.nodes().find(command);
+    if (nodeIt != topology_.nodes().end()) {
+        std::string subcommand;
+        iss >> subcommand;
+
+        if (auto* sw = dynamic_cast<SwitchNode*>(nodeIt->second.get())) {
+            if (subcommand == "mac") {
+                const auto& table = sw->macTable();
+                std::cout << "MAC Address Table for " << sw->name() << ":\n";
+                if (table.empty()) {
+                    std::cout << "  (empty)\n";
+                } else {
+                    for (const auto& [mac, entry] : table) {
+                        std::cout << "  " << mac << " -> Port " << entry.port
+                                  << " (VLAN " << entry.vlanId << ")\n";
+                    }
+                }
+                return true;
+            }
+        }
+
+        std::cout << "unknown subcommand '" << subcommand << "' for node " << command << "\n";
+        return true;
+    }
+
     if (command == "exit" || command == "quit") {
         return false;
     }
