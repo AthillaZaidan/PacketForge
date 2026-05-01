@@ -8,12 +8,12 @@ Project ini menyediakan CLI interaktif untuk membuat topologi, menghubungkan per
 Komponen utama yang ada di repository:
 
 - Core: node, interface, link, packet, topology. (completed)
-- Layer 2: Ethernet, ARP. (belum diimplementasikan)
+- Layer 2: Ethernet frame, ARP, switch MAC table, VLAN. (completed)
 - Layer 3: IPv4, ICMP. (belum diimplementasikan)
 - Layer 4: TCP, UDP, TCP socket. (belum diimplementasikan)
 - Layer 7: DHCP server, DNS server, HTTP server, RIP, TCB socket. (belum diimplementasikan)
 - Middleboxes: ACL, NAT. (belum diimplementasikan)
-- CLI interaktif untuk manajemen topologi.
+- CLI interaktif untuk manajemen topologi + perintah `mac`, `arp`, `ping`.
 
 ## Prasyarat
 
@@ -73,7 +73,7 @@ Tcb> quit
 Status berikut disesuaikan dengan modul yang sudah tersedia di source code:
 
 - [x] Milestone 0: Fondasi simulasi (core class, packet, topology, load/save JSON).
-- [ ] Milestone 1: Layer 2 (Ethernet, ARP, switch).
+- [x] Milestone 1: Layer 2 (Ethernet, ARP, switch).
 - [ ] Milestone 2: Layer 3 (IPv4, ICMP, router).
 - [ ] Milestone 3: Layer 4 (TCP, UDP, socket layer).
 - [ ] Milestone 4: Layer 7 (DHCP, DNS, HTTP, RIP, TCB socket).
