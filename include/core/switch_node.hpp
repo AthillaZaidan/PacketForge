@@ -3,6 +3,7 @@
 
 #include "core/node.hpp"
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace tcb {
@@ -10,6 +11,11 @@ namespace tcb {
 struct VlanConfig {
     int port;
     std::string mode;
+    int vlanId;
+};
+
+struct MacTableEntry {
+    int port;
     int vlanId;
 };
 
@@ -23,9 +29,17 @@ public:
     const std::vector<VlanConfig>& vlans() const;
     void setVlans(std::vector<VlanConfig> vlans);
 
+    void handleReceive(const Interface* fromInterface, const std::vector<uint8_t>& rawBytes) override;
+
+    const std::unordered_map<std::string, MacTableEntry>& macTable() const { return macTable_; }
+
 private:
     int numPorts_;
     std::vector<VlanConfig> vlans_;
+    std::unordered_map<std::string, MacTableEntry> macTable_;
+
+    int getVlanForPort(int port) const;
+    bool isTrunkPort(int port) const;
 };
 
 }
