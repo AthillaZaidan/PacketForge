@@ -80,4 +80,34 @@ std::optional<ARPMessage> ARPMessage::fromBytes(const std::vector<uint8_t>& raw)
     return msg;
 }
 
+bool ArpCache::hasEntry(const std::string& ip) const {
+    return entries_.find(ip) != entries_.end();
+}
+
+std::string ArpCache::getMac(const std::string& ip) const {
+    auto it = entries_.find(ip);
+    if (it != entries_.end()) return it->second;
+    return "";
+}
+
+void ArpCache::setEntry(const std::string& ip, const std::string& mac) {
+    entries_[ip] = mac;
+}
+
+void ArpCache::removeEntry(const std::string& ip) {
+    entries_.erase(ip);
+}
+
+void ArpCache::enqueuePacket(const std::string& ip, std::vector<uint8_t> packet) {
+    queue_[ip].push_back(std::move(packet));
+}
+
+std::vector<std::vector<uint8_t>> ArpCache::dequeuePackets(const std::string& ip) {
+    auto it = queue_.find(ip);
+    if (it == queue_.end()) return {};
+    auto packets = std::move(it->second);
+    queue_.erase(it);
+    return packets;
+}
+
 } // namespace tcb
