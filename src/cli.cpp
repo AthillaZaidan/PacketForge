@@ -249,6 +249,18 @@ bool tcb::Cli::executeLine(const std::string& line) {
                 }
                 return true;
             }
+            if (subcommand == "ping") {
+                std::string targetIp;
+                if (!(iss >> targetIp)) {
+                    std::cout << "usage: <host> ping <ip_address>\n";
+                    return true;
+                }
+                std::cout << "[" << host->name() << "] Pinging " << targetIp << "...\n";
+                // Create dummy IP payload to trigger L2 ARP + queueing
+                std::vector<uint8_t> dummyPayload = {'P', 'I', 'N', 'G'};
+                host->sendPacketTo(targetIp, 0x0800, dummyPayload);
+                return true;
+            }
         }
 
         std::cout << "unknown subcommand '" << subcommand << "' for node " << command << "\n";
