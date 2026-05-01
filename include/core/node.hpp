@@ -32,7 +32,7 @@ public:
     std::shared_ptr<Interface> getInterface(int portNumber) const;
     const std::unordered_map<int, std::shared_ptr<Interface>>& interfaces() const;
 
-    void handleReceive(const Interface* fromInterface, const std::vector<std::uint8_t>& rawBytes);
+    virtual void handleReceive(const Interface* fromInterface, const std::vector<std::uint8_t>& rawBytes);
     std::size_t receivedCount() const;
 
 private:
