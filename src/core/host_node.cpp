@@ -130,7 +130,7 @@ void HostNode::sendArpRequest(const std::string& targetIp) {
     ARPMessage request;
     request.setOpcode(ARP_OPCODE_REQUEST);
     request.setSenderMac(macToBytes(iface->macAddress()));
-    request.setSenderIp(ipAddress_);
+    request.setSenderIp(stripCidr(ipAddress_));
     request.setTargetMac(macToBytes("00:00:00:00:00:00"));
     request.setTargetIp(targetIp);
 
