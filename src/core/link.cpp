@@ -10,6 +10,11 @@ tcb::Link::Link(std::shared_ptr<Interface> interfaceA, std::shared_ptr<Interface
 	interfaceB_->setLink(this);
 }
 
+tcb::Link::~Link() {
+	if (interfaceA_) interfaceA_->setLink(nullptr);
+	if (interfaceB_) interfaceB_->setLink(nullptr);
+}
+
 std::shared_ptr<tcb::Interface> tcb::Link::interfaceA() const { return interfaceA_; }
 
 std::shared_ptr<tcb::Interface> tcb::Link::interfaceB() const { return interfaceB_; }

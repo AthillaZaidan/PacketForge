@@ -12,6 +12,7 @@ class Interface;
 class Link {
 public:
 	Link(std::shared_ptr<Interface> interfaceA, std::shared_ptr<Interface> interfaceB, int delayMs = 0);
+	~Link();
 
 	std::shared_ptr<Interface> interfaceA() const;
 	std::shared_ptr<Interface> interfaceB() const;
