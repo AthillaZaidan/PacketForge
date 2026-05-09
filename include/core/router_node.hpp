@@ -2,6 +2,7 @@
 #define TCB_CORE_ROUTER_NODE_HPP
 
 #include "core/node.hpp"
+#include "layer2/arp.hpp"
 #include <string>
 #include <vector>
 
@@ -20,8 +21,12 @@ public:
     const std::vector<RouteEntry>& routingTable() const;
     void setRoutingTable(std::vector<RouteEntry> routes);
 
+    const ArpCache& arpCache() const { return arpCache_; }
+    ArpCache& arpCache() { return arpCache_; }
+
 private:
     std::vector<RouteEntry> routingTable_;
+    ArpCache arpCache_;
 };
 
 }

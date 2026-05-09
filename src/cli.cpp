@@ -235,6 +235,36 @@ bool tcb::Cli::executeLine(const std::string& line) {
             }
         }
 
+        if (auto* router = dynamic_cast<RouterNode*>(nodeIt->second.get())) {
+            if (subcommand == "route") {
+                const auto& table = router->routingTable();
+                std::cout << "Routing Table for " << router->name() << ":\n";
+                if (table.empty()) {
+                    std::cout << "  (empty)\n";
+                } else {
+                    for (const auto& entry : table) {
+                        std::cout << "  " << entry.destination
+                                  << " via " << entry.nextHop
+                                  << " dev port" << entry.interfacePort << "\n";
+                    }
+                }
+                return true;
+            }
+            if (subcommand == "arp") {
+                const auto& cache = router->arpCache();
+                std::cout << "ARP Cache for " << router->name() << ":\n";
+                const auto& entries = cache.entries();
+                if (entries.empty()) {
+                    std::cout << "  (empty)\n";
+                } else {
+                    for (const auto& [ip, mac] : entries) {
+                        std::cout << "  " << ip << " -> " << mac << "\n";
+                    }
+                }
+                return true;
+            }
+        }
+
         if (auto* host = dynamic_cast<HostNode*>(nodeIt->second.get())) {
             if (subcommand == "arp") {
                 const auto& cache = host->arpCache();
@@ -256,7 +286,6 @@ bool tcb::Cli::executeLine(const std::string& line) {
                     return true;
                 }
                 std::cout << "[" << host->name() << "] Pinging " << targetIp << "...\n";
-                // Create dummy IP payload to trigger L2 ARP + queueing
                 std::vector<uint8_t> dummyPayload = {'P', 'I', 'N', 'G'};
                 host->sendPacketTo(targetIp, 0x0800, dummyPayload);
                 return true;
