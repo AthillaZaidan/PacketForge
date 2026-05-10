@@ -1,0 +1,26 @@
+{
+  "hosts": [
+    {
+      "name": "H1",
+      "ip_address": "192.168.1.10/24",
+      "default_gateway": ""
+    },
+    {
+      "name": "H2",
+      "ip_address": "192.168.1.20/24",
+      "default_gateway": ""
+    }
+  ],
+  "switches": [
+    {
+      "name": "SW1",
+      "num_ports": 8,
+      "vlans": []
+    }
+  ],
+  "routers": [],
+  "links": [
+    { "endpoints": ["H1", "SW1:1"], "delay": 2 },
+    { "endpoints": ["H2", "SW1:2"], "delay": 2 }
+  ]
+}
