@@ -2,6 +2,8 @@
 
 #include "core/interface.hpp"
 #include "layer2/ethernet.hpp"
+#include "layer3/ipv4.hpp"
+#include "layer3/icmp.hpp"
 #include "utils/network_utils.hpp"
 
 #include <iostream>
@@ -17,12 +19,6 @@ tcb::Interface* findFirstLinkedInterface(const tcb::Node* node) {
     return nullptr;
 }
 
-std::string stripCidr(const std::string& ipWithCidr) {
-    const std::size_t pos = ipWithCidr.find('/');
-    if (pos == std::string::npos) return ipWithCidr;
-    return ipWithCidr.substr(0, pos);
-}
-
 }
 
 namespace tcb {
@@ -30,10 +26,43 @@ namespace tcb {
 HostNode::HostNode(std::string name) : Node(std::move(name), NodeType::Host) {}
 
 const std::string& HostNode::ipAddress() const { return ipAddress_; }
-void HostNode::setIpAddress(const std::string& ip) { ipAddress_ = ip; }
+
+void HostNode::setIpAddress(const std::string& ip) {
+    ipAddress_ = ip;
+    std::string stripped;
+    int prefix = 24;
+    if (parseCidr(ip, stripped, prefix)) {
+        prefixLength_ = prefix;
+    }
+}
 
 const std::string& HostNode::defaultGateway() const { return defaultGateway_; }
 void HostNode::setDefaultGateway(const std::string& gateway) { defaultGateway_ = gateway; }
+
+std::string HostNode::resolveTargetIp(const std::string& destIp) const {
+    std::string myIp = stripCidr(ipAddress_);
+    std::string target = stripCidr(destIp);
+    if (!defaultGateway_.empty() && !isSameSubnet(myIp, target, prefixLength_)) {
+        return defaultGateway_;
+    }
+    return target;
+}
+
+void HostNode::recordPingStart(const std::string& targetIp) {
+    pingStartTimes_[targetIp] = std::chrono::steady_clock::now();
+}
+
+void HostNode::recordPingEnd(const std::string& targetIp, uint8_t ttl) {
+    auto it = pingStartTimes_.find(targetIp);
+    if (it != pingStartTimes_.end()) {
+        auto end = std::chrono::steady_clock::now();
+        auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(end - it->second).count();
+        std::cout << name() << ": Reply from " << targetIp << ": bytes=32 time=" << ms << "ms TTL=" << static_cast<int>(ttl) << "\n";
+        pingStartTimes_.erase(it);
+    } else {
+        std::cout << name() << ": Reply from " << targetIp << ": bytes=32 TTL=" << static_cast<int>(ttl) << "\n";
+    }
+}
 
 void HostNode::handleReceive(const Interface* fromInterface, const std::vector<uint8_t>& rawBytes) {
     auto frameOpt = EthernetFrame::fromBytes(rawBytes);
@@ -41,7 +70,6 @@ void HostNode::handleReceive(const Interface* fromInterface, const std::vector<u
 
     const auto& frame = frameOpt.value();
 
-    // Check if frame is for us or broadcast
     bool isBroadcast = true;
     for (auto b : frame.dstMac()) {
         if (b != 0xFF) { isBroadcast = false; break; }
@@ -61,13 +89,11 @@ void HostNode::handleReceive(const Interface* fromInterface, const std::vector<u
             handleArpReply(arp);
         }
     } else if (frame.etherType() == ETHER_TYPE_IPV4) {
-        // Layer 3 handling will be added in Milestone 2
-        std::cout << "[" << name() << "] Received IPv4 packet (Layer 3 not yet implemented).\n";
+        handleIpv4(fromInterface, frame.payload());
     }
 }
 
 void HostNode::handleArpRequest(const Interface* fromInterface, const ARPMessage& request) {
-    // Only reply if target IP matches our IP (strip CIDR for comparison)
     if (request.targetIp() != stripCidr(ipAddress_)) return;
 
     std::cout << "[" << name() << "] Received ARP Request for " << ipAddress_
@@ -76,7 +102,7 @@ void HostNode::handleArpRequest(const Interface* fromInterface, const ARPMessage
     ARPMessage reply;
     reply.setOpcode(ARP_OPCODE_REPLY);
     reply.setSenderMac(macToBytes(fromInterface->macAddress()));
-    reply.setSenderIp(ipAddress_);
+    reply.setSenderIp(stripCidr(ipAddress_));
     reply.setTargetMac(request.senderMac());
     reply.setTargetIp(request.senderIp());
 
@@ -118,6 +144,75 @@ void HostNode::flushArpQueue(const std::string& ip) {
     }
 }
 
+void HostNode::clearLastIcmpResponse() {
+    lastIcmpResponseIp_.clear();
+    lastIcmpResponseType_ = 0;
+}
+
+void HostNode::handleIpv4(const Interface* /*fromInterface*/, const std::vector<uint8_t>& payload) {
+    auto pktOpt = Ipv4Packet::fromBytes(payload);
+    if (!pktOpt.has_value()) return;
+    auto pkt = pktOpt.value();
+
+    if (!pkt.verifyChecksum()) {
+        std::cout << "[" << name() << "] IPv4 checksum invalid. Dropping.\n";
+        return;
+    }
+
+    // Only accept if destined for us
+    if (pkt.destIp() != stripCidr(ipAddress_)) {
+        return;
+    }
+
+    if (pkt.protocol() == Ipv4Packet::PROTO_ICMP) {
+        auto icmpOpt = IcmpMessage::fromBytes(pkt.payload());
+        if (!icmpOpt.has_value()) return;
+        const auto& icmp = icmpOpt.value();
+
+        if (icmp.type() == IcmpMessage::TYPE_ECHO_REQUEST) {
+            std::cout << "[" << name() << "] Received ICMP Echo Request from " << pkt.sourceIp()
+                      << ". Sending Echo Reply.\n";
+
+            IcmpMessage reply;
+            reply.setType(IcmpMessage::TYPE_ECHO_REPLY);
+            reply.setCode(0);
+            reply.setIdentifier(icmp.identifier());
+            reply.setSequence(icmp.sequence());
+            reply.setPayload(icmp.payload());
+            reply.setChecksum(0);
+            reply.setChecksum(reply.calculateChecksum());
+
+            Ipv4Packet ipReply;
+            ipReply.setSourceIp(pkt.destIp());
+            ipReply.setDestIp(pkt.sourceIp());
+            ipReply.setProtocol(Ipv4Packet::PROTO_ICMP);
+            ipReply.setTtl(64);
+            ipReply.setPayload(reply.toBytes());
+            ipReply.setTotalLength(static_cast<uint16_t>(20 + ipReply.payload().size()));
+            ipReply.setChecksum(0);
+            ipReply.setChecksum(ipReply.calculateChecksum());
+
+            sendPacketTo(pkt.sourceIp(), ETHER_TYPE_IPV4, ipReply.toBytes());
+        } else if (icmp.type() == IcmpMessage::TYPE_ECHO_REPLY) {
+            std::cout << "[" << name() << "] ICMP Echo Reply received from " << pkt.sourceIp() << ".\n";
+            lastIcmpResponseIp_ = pkt.sourceIp();
+            lastIcmpResponseType_ = icmp.type();
+            recordPingEnd(pkt.sourceIp(), pkt.ttl());
+        } else if (icmp.type() == IcmpMessage::TYPE_TIME_EXCEEDED) {
+            std::cout << "[" << name() << "] ICMP Time Exceeded from " << pkt.sourceIp() << ".\n";
+            lastIcmpResponseIp_ = pkt.sourceIp();
+            lastIcmpResponseType_ = icmp.type();
+        } else if (icmp.type() == IcmpMessage::TYPE_DEST_UNREACHABLE) {
+            std::cout << "[" << name() << "] ICMP Destination Unreachable from " << pkt.sourceIp() << ".\n";
+            lastIcmpResponseIp_ = pkt.sourceIp();
+            lastIcmpResponseType_ = icmp.type();
+        }
+    } else {
+        std::cout << "[" << name() << "] Received IPv4 packet protocol=" << static_cast<int>(pkt.protocol())
+                  << " from " << pkt.sourceIp() << " (not yet handled).\n";
+    }
+}
+
 void HostNode::sendArpRequest(const std::string& targetIp) {
     auto* iface = findFirstLinkedInterface(this);
     if (!iface) {
@@ -144,10 +239,12 @@ void HostNode::sendArpRequest(const std::string& targetIp) {
 }
 
 void HostNode::sendPacketTo(const std::string& targetIp, uint16_t etherType, const std::vector<uint8_t>& payload) {
-    if (arpCache_.hasEntry(targetIp)) {
+    std::string resolvedIp = resolveTargetIp(targetIp);
+
+    if (arpCache_.hasEntry(resolvedIp)) {
         auto* iface = findFirstLinkedInterface(this);
         if (!iface) return;
-        std::string dstMac = arpCache_.getMac(targetIp);
+        std::string dstMac = arpCache_.getMac(resolvedIp);
         EthernetFrame frame;
         frame.setDstMac(macToBytes(dstMac));
         frame.setSrcMac(macToBytes(iface->macAddress()));
@@ -155,10 +252,10 @@ void HostNode::sendPacketTo(const std::string& targetIp, uint16_t etherType, con
         frame.setPayload(payload);
         iface->send(frame.toBytes());
     } else {
-        std::cout << "[" << name() << "] ARP Cache miss for " << targetIp
+        std::cout << "[" << name() << "] ARP Cache miss for " << resolvedIp
                   << ". Queueing packet and sending ARP Request.\n";
-        arpCache_.enqueuePacket(targetIp, payload);
-        sendArpRequest(targetIp);
+        arpCache_.enqueuePacket(resolvedIp, payload);
+        sendArpRequest(resolvedIp);
     }
 }
 
