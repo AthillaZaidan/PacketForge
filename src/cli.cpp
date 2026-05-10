@@ -4,6 +4,10 @@
 #include "core/interface.hpp"
 #include "core/router_node.hpp"
 #include "core/switch_node.hpp"
+#include "layer2/ethernet.hpp"
+#include "layer3/ipv4.hpp"
+#include "layer3/icmp.hpp"
+#include "utils/network_utils.hpp"
 
 #include <algorithm>
 #include <fstream>
@@ -29,6 +33,31 @@ bool parseEndpoint(const std::string& token, std::string& nodeName, int& port) {
         return false;
     }
     return true;
+}
+
+void buildAndSendPing(tcb::HostNode* host, const std::string& targetIp, uint8_t ttl = 64) {
+    tcb::IcmpMessage icmp;
+    icmp.setType(tcb::IcmpMessage::TYPE_ECHO_REQUEST);
+    icmp.setCode(0);
+    icmp.setIdentifier(1);
+    icmp.setSequence(1);
+    std::string payloadStr = "17072005";
+    icmp.setPayload(std::vector<uint8_t>(payloadStr.begin(), payloadStr.end()));
+    icmp.setChecksum(0);
+    icmp.setChecksum(icmp.calculateChecksum());
+
+    tcb::Ipv4Packet ipPkt;
+    ipPkt.setSourceIp(tcb::stripCidr(host->ipAddress()));
+    ipPkt.setDestIp(targetIp);
+    ipPkt.setProtocol(tcb::Ipv4Packet::PROTO_ICMP);
+    ipPkt.setTtl(ttl);
+    ipPkt.setPayload(icmp.toBytes());
+    ipPkt.setTotalLength(static_cast<uint16_t>(20 + ipPkt.payload().size()));
+    ipPkt.setChecksum(0);
+    ipPkt.setChecksum(ipPkt.calculateChecksum());
+
+    host->recordPingStart(targetIp);
+    host->sendPacketTo(targetIp, tcb::ETHER_TYPE_IPV4, ipPkt.toBytes());
 }
 
 }
@@ -286,8 +315,28 @@ bool tcb::Cli::executeLine(const std::string& line) {
                     return true;
                 }
                 std::cout << "[" << host->name() << "] Pinging " << targetIp << "...\n";
-                std::vector<uint8_t> dummyPayload = {'P', 'I', 'N', 'G'};
-                host->sendPacketTo(targetIp, 0x0800, dummyPayload);
+                buildAndSendPing(host, targetIp);
+                return true;
+            }
+            if (subcommand == "traceroute") {
+                std::string targetIp;
+                if (!(iss >> targetIp)) {
+                    std::cout << "usage: <host> traceroute <ip_address>\n";
+                    return true;
+                }
+                std::cout << "[" << host->name() << "] Traceroute to " << targetIp << "\n";
+                for (int ttl = 1; ttl <= 30; ++ttl) {
+                    host->clearLastIcmpResponse();
+                    buildAndSendPing(host, targetIp, static_cast<uint8_t>(ttl));
+                    if (!host->lastIcmpResponseIp().empty()) {
+                        std::cout << "  " << ttl << "  " << host->lastIcmpResponseIp() << "\n";
+                        if (host->lastIcmpResponseType() == IcmpMessage::TYPE_ECHO_REPLY) {
+                            break;
+                        }
+                    } else {
+                        std::cout << "  " << ttl << "  *\n";
+                    }
+                }
                 return true;
             }
         }
@@ -316,6 +365,11 @@ void tcb::Cli::printHelp() const {
     std::cout << "  topology\n";
     std::cout << "  save [filename]\n";
     std::cout << "  load [filename]\n";
+    std::cout << "  <host> ping <ip>\n";
+    std::cout << "  <host> traceroute <ip>\n";
+    std::cout << "  <host|router> arp\n";
+    std::cout << "  <router> route\n";
+    std::cout << "  <switch> mac\n";
     std::cout << "  help\n";
     std::cout << "  quit\n";
 }
