@@ -63,4 +63,61 @@ std::string generateMacAddress() {
     return oss.str();
 }
 
+uint32_t ipToUint32(const std::string& ip) {
+    auto b = ipToBytes(ip);
+    if (b.size() < 4) b.resize(4, 0);
+    return (static_cast<uint32_t>(b[0]) << 24) |
+           (static_cast<uint32_t>(b[1]) << 16) |
+           (static_cast<uint32_t>(b[2]) << 8) |
+           static_cast<uint32_t>(b[3]);
+}
+
+std::string uint32ToIp(uint32_t ip) {
+    std::vector<uint8_t> b(4);
+    b[0] = static_cast<uint8_t>((ip >> 24) & 0xFF);
+    b[1] = static_cast<uint8_t>((ip >> 16) & 0xFF);
+    b[2] = static_cast<uint8_t>((ip >> 8) & 0xFF);
+    b[3] = static_cast<uint8_t>(ip & 0xFF);
+    return bytesToIp(b);
+}
+
+bool parseCidr(const std::string& cidr, std::string& ipOut, int& prefixLenOut) {
+    std::size_t pos = cidr.find('/');
+    if (pos == std::string::npos) {
+        ipOut = cidr;
+        prefixLenOut = 32;
+        return true;
+    }
+    ipOut = cidr.substr(0, pos);
+    try {
+        prefixLenOut = std::stoi(cidr.substr(pos + 1));
+    } catch (...) {
+        return false;
+    }
+    return prefixLenOut >= 0 && prefixLenOut <= 32;
+}
+
+std::string getNetworkAddress(const std::string& ip, int prefixLen) {
+    uint32_t addr = ipToUint32(ip);
+    uint32_t mask = 0xFFFFFFFFu << (32 - prefixLen);
+    return uint32ToIp(addr & mask);
+}
+
+bool isSameSubnet(const std::string& ip1, const std::string& ip2, int prefixLen) {
+    uint32_t a = ipToUint32(ip1);
+    uint32_t b = ipToUint32(ip2);
+    uint32_t mask = 0xFFFFFFFFu << (32 - prefixLen);
+    return (a & mask) == (b & mask);
+}
+
+std::string stripCidr(const std::string& ipWithCidr) {
+    std::size_t pos = ipWithCidr.find('/');
+    if (pos == std::string::npos) return ipWithCidr;
+    return ipWithCidr.substr(0, pos);
+}
+
+bool hasCidr(const std::string& ip) {
+    return ip.find('/') != std::string::npos;
+}
+
 } // namespace tcb

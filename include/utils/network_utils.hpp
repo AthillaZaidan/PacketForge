@@ -15,6 +15,17 @@ std::string bytesToIp(const std::vector<uint8_t>& bytes);
 
 std::string generateMacAddress();
 
-} // namespace tcb
+uint32_t ipToUint32(const std::string& ip);
+std::string uint32ToIp(uint32_t ip);
 
+bool parseCidr(const std::string& cidr, std::string& ipOut, int& prefixLenOut);
+std::string getNetworkAddress(const std::string& ip, int prefixLen);
+
+bool isSameSubnet(const std::string& ip1, const std::string& ip2, int prefixLen);
+
+std::string stripCidr(const std::string& ipWithCidr);
+
+bool hasCidr(const std::string& ip);
+
+}
 #endif
