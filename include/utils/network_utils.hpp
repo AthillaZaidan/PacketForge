@@ -27,5 +27,7 @@ std::string stripCidr(const std::string& ipWithCidr);
 
 bool hasCidr(const std::string& ip);
 
+uint16_t calculateTransportChecksum(const std::string& srcIp, const std::string& dstIp, uint8_t protocol, const std::vector<uint8_t>& segmentBytes);
+
 }
 #endif
