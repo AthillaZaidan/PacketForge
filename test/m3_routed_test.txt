@@ -1,0 +1,12 @@
+load test/topology_m3_routed.json
+topology
+H1 ping 10.0.0.20
+H2 tcp_listen 80
+H1 tcp_connect 10.0.0.20 80
+H1 tcp_send 10.0.0.20 80 MAGI-SYSTEM-ONLINE
+H2 tcp_buffer 80
+H1 tcp_close 10.0.0.20 80
+H2 tcp_close 192.168.1.10 49152
+H1 tcp_state
+H2 tcp_state
+exit

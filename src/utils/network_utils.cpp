@@ -120,4 +120,34 @@ bool hasCidr(const std::string& ip) {
     return ip.find('/') != std::string::npos;
 }
 
+uint16_t calculateTransportChecksum(const std::string& srcIp, const std::string& dstIp, uint8_t protocol, const std::vector<uint8_t>& segmentBytes) {
+    uint32_t sum = 0;
+
+    auto src = ipToBytes(srcIp);
+    auto dst = ipToBytes(dstIp);
+    if (src.size() < 4) src.resize(4, 0);
+    if (dst.size() < 4) dst.resize(4, 0);
+
+    sum += (static_cast<uint16_t>(src[0]) << 8) | src[1];
+    sum += (static_cast<uint16_t>(src[2]) << 8) | src[3];
+    sum += (static_cast<uint16_t>(dst[0]) << 8) | dst[1];
+    sum += (static_cast<uint16_t>(dst[2]) << 8) | dst[3];
+    sum += static_cast<uint16_t>(protocol);
+    sum += static_cast<uint16_t>(segmentBytes.size());
+
+    size_t i = 0;
+    for (; i + 1 < segmentBytes.size(); i += 2) {
+        sum += (static_cast<uint16_t>(segmentBytes[i]) << 8) | segmentBytes[i + 1];
+    }
+    if (i < segmentBytes.size()) {
+        sum += (static_cast<uint16_t>(segmentBytes[i]) << 8);
+    }
+
+    while (sum >> 16) {
+        sum = (sum & 0xFFFF) + (sum >> 16);
+    }
+
+    return static_cast<uint16_t>(~sum);
+}
+
 } // namespace tcb

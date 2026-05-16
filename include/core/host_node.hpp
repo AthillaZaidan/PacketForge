@@ -3,7 +3,9 @@
 
 #include "core/node.hpp"
 #include "layer2/arp.hpp"
+#include "layer4/transport.hpp"
 #include <chrono>
+#include <memory>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -24,6 +26,7 @@ public:
     void handleReceive(const Interface* fromInterface, const std::vector<uint8_t>& rawBytes) override;
 
     const ArpCache& arpCache() const { return arpCache_; }
+    TransportManager& transport() { return transport_; }
 
     void sendArpRequest(const std::string& targetIp);
     void sendPacketTo(const std::string& targetIp, uint16_t etherType, const std::vector<uint8_t>& payload);
@@ -43,6 +46,7 @@ private:
     int prefixLength_ = 24;
     std::string defaultGateway_;
     ArpCache arpCache_;
+    TransportManager transport_;
 
     std::unordered_map<std::string, std::chrono::steady_clock::time_point> pingStartTimes_;
     std::string lastIcmpResponseIp_;
