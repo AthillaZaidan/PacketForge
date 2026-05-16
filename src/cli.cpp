@@ -7,6 +7,8 @@
 #include "layer2/ethernet.hpp"
 #include "layer3/ipv4.hpp"
 #include "layer3/icmp.hpp"
+#include "layer4/tcp_socket.hpp"
+#include "layer4/transport.hpp"
 #include "utils/network_utils.hpp"
 
 #include <algorithm>
@@ -306,6 +308,189 @@ bool tcb::Cli::executeLine(const std::string& line) {
                         std::cout << "  " << ip << " -> " << mac << "\n";
                     }
                 }
+                return true;
+            }
+            if (subcommand == "tcp_listen") {
+                uint16_t port;
+                if (!(iss >> port)) {
+                    std::cout << "usage: <host> tcp_listen <port>\n";
+                    return true;
+                }
+                host->transport().createListener(port);
+                return true;
+            }
+            if (subcommand == "tcp_connect") {
+                std::string remoteIp;
+                uint16_t remotePort;
+                if (!(iss >> remoteIp >> remotePort)) {
+                    std::cout << "usage: <host> tcp_connect <ip> <port>\n";
+                    return true;
+                }
+                auto socket = host->transport().connectTcp(remoteIp, remotePort);
+                if (socket->state() == std::string(TCP_STATE_ESTABLISHED)) {
+                    std::cout << host->name() << ": TCP connection established with " << remoteIp << ":" << remotePort << " from local port " << socket->localPort() << "\n";
+                } else {
+                    std::cout << host->name() << ": TCP connection failed to reach ESTABLISHED (state=" << socket->state() << ")\n";
+                }
+                return true;
+            }
+            if (subcommand == "tcp_send") {
+                std::string remoteIp;
+                uint16_t remotePort;
+                std::string message;
+                if (!(iss >> remoteIp >> remotePort)) {
+                    std::cout << "usage: <host> tcp_send <ip> <port> <message>\n";
+                    return true;
+                }
+                std::getline(iss, message);
+                if (!message.empty() && message[0] == ' ') message.erase(0, 1);
+                std::shared_ptr<tcb::TcpSocket> socket;
+                for (const auto& conn : host->transport().allConnections()) {
+                    if (conn->remoteIp() == remoteIp && conn->remotePort() == remotePort) {
+                        socket = conn;
+                        break;
+                    }
+                }
+                if (!socket) {
+                    std::cout << "[" << host->name() << ":TCP] No connection to " << remoteIp << ":" << remotePort << "\n";
+                    return true;
+                }
+                socket->send(message);
+                return true;
+            }
+            if (subcommand == "tcp_close") {
+                std::string remoteIp;
+                uint16_t remotePort;
+                if (!(iss >> remoteIp >> remotePort)) {
+                    std::cout << "usage: <host> tcp_close <ip> <port>\n";
+                    return true;
+                }
+                std::shared_ptr<tcb::TcpSocket> socket;
+                for (const auto& conn : host->transport().allConnections()) {
+                    if (conn->remoteIp() == remoteIp && conn->remotePort() == remotePort) {
+                        socket = conn;
+                        break;
+                    }
+                }
+                if (!socket) {
+                    std::cout << "[" << host->name() << ":TCP] No connection to " << remoteIp << ":" << remotePort << "\n";
+                    return true;
+                }
+                socket->close();
+                return true;
+            }
+            if (subcommand == "tcp_state") {
+                std::cout << "TCP sockets for " << host->name() << ":\n";
+                auto listeners = host->transport().allListeners();
+                if (!listeners.empty()) {
+                    std::cout << "  Listeners:\n";
+                    for (const auto& s : listeners) {
+                        std::cout << "    " << s->localIp() << ":" << s->localPort() << " state=" << s->state() << "\n";
+                    }
+                }
+                auto conns = host->transport().allConnections();
+                if (!conns.empty()) {
+                    std::cout << "  Connections:\n";
+                    for (const auto& s : conns) {
+                        std::cout << "    " << s->localIp() << ":" << s->localPort() << " <-> " << s->remoteIp() << ":" << s->remotePort() << " state=" << s->state() << "\n";
+                    }
+                }
+                if (listeners.empty() && conns.empty()) {
+                    std::cout << "  (no TCP sockets)\n";
+                }
+                return true;
+            }
+            if (subcommand == "tcp_inject") {
+                std::string remoteIp;
+                uint16_t remotePort;
+                uint32_t seq;
+                std::string payload;
+                if (!(iss >> remoteIp >> remotePort >> seq)) {
+                    std::cout << "usage: <host> tcp_inject <remote_ip> <remote_port> <seq> <payload>\n";
+                    return true;
+                }
+                std::getline(iss, payload);
+                if (!payload.empty() && payload[0] == ' ') payload.erase(0, 1);
+                std::shared_ptr<tcb::TcpSocket> socket;
+                for (const auto& conn : host->transport().allConnections()) {
+                    if (conn->remoteIp() == remoteIp && conn->remotePort() == remotePort) {
+                        socket = conn;
+                        break;
+                    }
+                }
+                if (!socket) {
+                    std::cout << "[" << host->name() << ":TCP] No connection to " << remoteIp << ":" << remotePort << "\n";
+                    return true;
+                }
+                tcb::TCPSegment seg;
+                seg.setSourcePort(socket->remotePort());
+                seg.setDestPort(socket->localPort());
+                seg.setSeqNum(seq);
+                seg.setAckNum(socket->sendSeq());
+                seg.setFlags(tcb::TCP_PSH | tcb::TCP_ACK);
+                seg.setPayload(std::vector<uint8_t>(payload.begin(), payload.end()));
+                socket->injectSegment(seg);
+                return true;
+            }
+            if (subcommand == "tcp_buffer") {
+                uint16_t port;
+                if (!(iss >> port)) {
+                    std::cout << "usage: <host> tcp_buffer <port>\n";
+                    return true;
+                }
+                std::vector<std::shared_ptr<tcb::TcpSocket>> matches;
+                for (const auto& conn : host->transport().allConnections()) {
+                    if (conn->localPort() == port) {
+                        matches.push_back(conn);
+                    }
+                }
+                if (matches.empty()) {
+                    auto listener = host->transport().findListener(port);
+                    if (listener) matches.push_back(listener);
+                }
+                if (matches.empty()) {
+                    std::cout << "[" << host->name() << ":TCP] No socket on port " << port << "\n";
+                    return true;
+                }
+                for (const auto& socket : matches) {
+                    const auto& buf = socket->receiveBuffer();
+                    std::cout << "[" << host->name() << ":TCP] Receive buffer on port " << port;
+                    if (socket->remotePort() != 0) {
+                        std::cout << " (conn " << socket->remoteIp() << ":" << socket->remotePort() << ")";
+                    }
+                    std::cout << ": ";
+                    if (buf.empty()) {
+                        std::cout << "(empty)\n";
+                    } else {
+                        std::cout << std::string(buf.begin(), buf.end()) << "\n";
+                    }
+                }
+                return true;
+            }
+            if (subcommand == "udp_listen") {
+                uint16_t port;
+                if (!(iss >> port)) {
+                    std::cout << "usage: <host> udp_listen <port>\n";
+                    return true;
+                }
+                host->transport().bindUdp(port, [host](const std::string& srcIp, uint16_t srcPort, const std::vector<uint8_t>& /*payload*/) {
+                    std::cout << "[" << host->name() << ":UDP] Handler on port " << srcPort << " received data from " << srcIp << ":" << srcPort << "\n";
+                });
+                std::cout << "[" << host->name() << ":UDP] Listening on UDP port " << port << "\n";
+                return true;
+            }
+            if (subcommand == "udp_send") {
+                std::string dstIp;
+                uint16_t dstPort;
+                std::string message;
+                if (!(iss >> dstIp >> dstPort)) {
+                    std::cout << "usage: <host> udp_send <ip> <port> <message>\n";
+                    return true;
+                }
+                std::getline(iss, message);
+                if (!message.empty() && message[0] == ' ') message.erase(0, 1);
+                uint16_t srcPort = host->transport().allocateEphemeralPort();
+                host->transport().sendUdp(dstIp, dstPort, srcPort, std::vector<uint8_t>(message.begin(), message.end()));
                 return true;
             }
             if (subcommand == "ping") {
