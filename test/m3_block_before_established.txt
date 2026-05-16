@@ -1,0 +1,5 @@
+load test/topology_m3_same_subnet.json
+H2 tcp_listen 80
+H1 tcp_send 192.168.1.20 80 early-data
+H1 tcp_connect 192.168.1.20 80
+exit

@@ -1,0 +1,6 @@
+load test/l3_test.json
+H1 ping 10.0.0.10
+H1 traceroute 10.0.0.10
+H1 arp
+R1 route
+exit

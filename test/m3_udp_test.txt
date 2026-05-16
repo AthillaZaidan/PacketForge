@@ -1,0 +1,4 @@
+load test/topology_m3_routed.json
+H2 udp_listen 9090
+H1 udp_send 10.0.0.20 9090 hello-from-h1
+exit
