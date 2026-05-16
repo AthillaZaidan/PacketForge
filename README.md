@@ -74,8 +74,8 @@ Status berikut disesuaikan dengan modul yang sudah tersedia di source code:
 
 - [x] Milestone 0: Fondasi simulasi (core class, packet, topology, load/save JSON).
 - [x] Milestone 1: Layer 2 (Ethernet, ARP, switch).
-- [ ] Milestone 2: Layer 3 (IPv4, ICMP, router).
-- [ ] Milestone 3: Layer 4 (TCP, UDP, socket layer).
+- [x] Milestone 2: Layer 3 (IPv4, ICMP, router).
+- [x] Milestone 3: Layer 4 (TCP, UDP, socket layer).
 - [ ] Milestone 4: Layer 7 (DHCP, DNS, HTTP, RIP, TCB socket).
 - [ ] Milestone 5: Bonus feature (ACL dan NAT module).
 
@@ -95,5 +95,5 @@ Silakan sesuaikan sesuai kontribusi final tim:
 
 - Made Branenda Jordhy (13524026) : hehehe
 - Muhammad Nur Majiid (13524028) : milestone 0, CLI, JSON load/save
-- Jason Edward Salim (13524034) : hehehe
-- Athilla Zaidan Zidna Fann (13524068) : hehehe
+- Jason Edward Salim (13524034) : milestone 3
+- Athilla Zaidan Zidna Fann (13524068) : milestone 2
