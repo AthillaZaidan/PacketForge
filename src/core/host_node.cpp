@@ -23,7 +23,7 @@ tcb::Interface* findFirstLinkedInterface(const tcb::Node* node) {
 
 namespace tcb {
 
-HostNode::HostNode(std::string name) : Node(std::move(name), NodeType::Host) {}
+HostNode::HostNode(std::string name) : Node(std::move(name), NodeType::Host), transport_(this) {}
 
 const std::string& HostNode::ipAddress() const { return ipAddress_; }
 
@@ -207,6 +207,10 @@ void HostNode::handleIpv4(const Interface* /*fromInterface*/, const std::vector<
             lastIcmpResponseIp_ = pkt.sourceIp();
             lastIcmpResponseType_ = icmp.type();
         }
+    } else if (pkt.protocol() == Ipv4Packet::PROTO_TCP) {
+        transport_.handleTcp(pkt);
+    } else if (pkt.protocol() == Ipv4Packet::PROTO_UDP) {
+        transport_.handleUdp(pkt);
     } else {
         std::cout << "[" << name() << "] Received IPv4 packet protocol=" << static_cast<int>(pkt.protocol())
                   << " from " << pkt.sourceIp() << " (not yet handled).\n";
