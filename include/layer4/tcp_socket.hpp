@@ -3,6 +3,7 @@
 
 #include "layer4/tcp.hpp"
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <memory>
 #include <string>
@@ -61,6 +62,14 @@ public:
 
     void injectSegment(const TCPSegment& segment);
 
+    using DataCallback = std::function<void(const std::vector<uint8_t>&)>;
+    using CloseCallback = std::function<void()>;
+    using AcceptCallback = std::function<void(std::shared_ptr<TcpSocket>)>;
+
+    void setDataCallback(DataCallback cb) { dataCallback_ = std::move(cb); }
+    void setCloseCallback(CloseCallback cb) { closeCallback_ = std::move(cb); }
+    void setAcceptCallback(AcceptCallback cb) { acceptCallback_ = std::move(cb); }
+
 private:
     TransportManager* manager_;
     std::string state_ = TCP_STATE_CLOSED;
@@ -76,6 +85,10 @@ private:
     std::vector<uint8_t> receiveBuffer_;
     std::map<uint32_t, std::vector<uint8_t>> outOfOrder_;
     std::vector<std::shared_ptr<TcpSocket>> pendingAccept_;
+
+    DataCallback dataCallback_;
+    CloseCallback closeCallback_;
+    AcceptCallback acceptCallback_;
 
     void transitionTo(const std::string& newState);
     void sendSegment(const TCPSegment& segment);

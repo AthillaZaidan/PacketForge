@@ -142,6 +142,7 @@ void TcpSocket::handleIncomingSegment(const TCPSegment& seg, const std::string& 
             // Register child BEFORE sending, because network is synchronous
             manager_->registerConnection(child->localIp_, child->localPort_, child->remoteIp_, child->remotePort_, child);
             pendingAccept_.push_back(child);
+            if (acceptCallback_) acceptCallback_(child);
 
             uint32_t synSeq = child->sendSeq_;
             child->sendSeq_++; // SYN consumes 1 seq
@@ -190,6 +191,7 @@ void TcpSocket::handleIncomingSegment(const TCPSegment& seg, const std::string& 
             transitionTo(TCP_STATE_CLOSE_WAIT);
             std::cout << "[" << manager_->hostName() << ":TCP] SEND ACK ack=" << recvNext_ << "\n";
             sendAck();
+            if (closeCallback_) closeCallback_();
             return;
         }
 
@@ -200,6 +202,7 @@ void TcpSocket::handleIncomingSegment(const TCPSegment& seg, const std::string& 
                 std::cout << "[" << manager_->hostName() << ":TCP] Appended payload len=" << seg.payload().size() << " seq=" << seg.seqNum() << " recvNext=" << recvNext_ << "\n";
                 tryReassemble();
                 sendAck();
+                if (dataCallback_) dataCallback_(seg.payload());
             } else if (seg.seqNum() > recvNext_) {
                 outOfOrder_[seg.seqNum()] = seg.payload();
                 std::cout << "[" << manager_->hostName() << ":TCP] Out-of-order segment stored seq=" << seg.seqNum() << " expected=" << recvNext_ << "\n";

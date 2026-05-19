@@ -9,6 +9,9 @@
 #include "layer3/icmp.hpp"
 #include "layer4/tcp_socket.hpp"
 #include "layer4/transport.hpp"
+#include "layer7/dhcp_server.hpp"
+#include "layer7/dns_server.hpp"
+#include "layer7/http_server.hpp"
 #include "utils/network_utils.hpp"
 
 #include <algorithm>
@@ -503,6 +506,128 @@ bool tcb::Cli::executeLine(const std::string& line) {
                 buildAndSendPing(host, targetIp);
                 return true;
             }
+            if (subcommand == "http_server") {
+                std::string action;
+                if (!(iss >> action)) {
+                    std::cout << "usage: <host> http_server start|stop [docroot]\n";
+                    return true;
+                }
+                if (action == "start") {
+                    std::string docRoot;
+                    iss >> docRoot;
+                    auto server = std::make_shared<HttpServer>(host, docRoot);
+                    if (server->start()) {
+                        httpServers_[host->name()] = server;
+                    }
+                    return true;
+                }
+                if (action == "stop") {
+                    auto it = httpServers_.find(host->name());
+                    if (it == httpServers_.end()) {
+                        std::cout << "[" << host->name() << ":HTTP] No server running\n";
+                        return true;
+                    }
+                    it->second->stop();
+                    httpServers_.erase(it);
+                    return true;
+                }
+                std::cout << "usage: <host> http_server start|stop [docroot]\n";
+                return true;
+            }
+            if (subcommand == "http_get") {
+                std::string url;
+                if (!(iss >> url)) {
+                    std::cout << "usage: <host> http_get <url>\n";
+                    return true;
+                }
+                auto& client = httpClients_[host->name()];
+                if (!client) client = std::make_shared<HttpClient>(host);
+                client->get(url, nullptr);
+                return true;
+            }
+            if (subcommand == "dhcp_server") {
+                std::string action;
+                if (!(iss >> action)) {
+                    std::cout << "usage: <host> dhcp_server start <pool_start> <pool_end> [mask] [gateway]\n";
+                    return true;
+                }
+                if (action == "start") {
+                    std::string poolStart, poolEnd, mask, gateway;
+                    if (!(iss >> poolStart >> poolEnd)) {
+                        std::cout << "usage: <host> dhcp_server start <pool_start> <pool_end> [mask] [gateway]\n";
+                        return true;
+                    }
+                    if (!(iss >> mask)) mask = "255.255.255.0";
+                    if (!(iss >> gateway)) gateway = stripCidr(host->ipAddress());
+                    auto server = std::make_shared<DhcpServer>(host, poolStart, poolEnd, mask, gateway);
+                    server->start();
+                    dhcpServers_[host->name()] = server;
+                    return true;
+                }
+                if (action == "stop") {
+                    auto it = dhcpServers_.find(host->name());
+                    if (it != dhcpServers_.end()) {
+                        it->second->stop();
+                        dhcpServers_.erase(it);
+                    }
+                    return true;
+                }
+                std::cout << "usage: <host> dhcp_server start|stop ...\n";
+                return true;
+            }
+            if (subcommand == "dhcp_discover") {
+                auto client = std::make_shared<DhcpClient>(host);
+                dhcpClients_[host->name()] = client;
+                client->discover();
+                return true;
+            }
+            if (subcommand == "dns_server") {
+                std::string action;
+                if (!(iss >> action)) {
+                    std::cout << "usage: <host> dns_server start|stop\n";
+                    return true;
+                }
+                if (action == "start") {
+                    auto& server = dnsServers_[host->name()];
+                    if (!server) server = std::make_shared<DnsServer>(host);
+                    server->start();
+                    return true;
+                }
+                if (action == "stop") {
+                    auto it = dnsServers_.find(host->name());
+                    if (it != dnsServers_.end()) {
+                        it->second->stop();
+                        dnsServers_.erase(it);
+                    }
+                    return true;
+                }
+                std::cout << "usage: <host> dns_server start|stop\n";
+                return true;
+            }
+            if (subcommand == "dns_add") {
+                std::string name;
+                std::string ip;
+                if (!(iss >> name >> ip)) {
+                    std::cout << "usage: <host> dns_add <name> <ip>\n";
+                    return true;
+                }
+                auto& server = dnsServers_[host->name()];
+                if (!server) server = std::make_shared<DnsServer>(host);
+                server->addRecord(name, ip);
+                std::cout << "[" << host->name() << ":DNS] Record added " << name << " -> " << ip << "\n";
+                return true;
+            }
+            if (subcommand == "dns_resolve") {
+                std::string serverIp, name;
+                if (!(iss >> serverIp >> name)) {
+                    std::cout << "usage: <host> dns_resolve <server_ip> <name>\n";
+                    return true;
+                }
+                auto& client = dnsClients_[host->name()];
+                if (!client) client = std::make_shared<DnsClient>(host);
+                client->resolve(serverIp, name, nullptr);
+                return true;
+            }
             if (subcommand == "traceroute") {
                 std::string targetIp;
                 if (!(iss >> targetIp)) {
@@ -555,6 +680,14 @@ void tcb::Cli::printHelp() const {
     std::cout << "  <host|router> arp\n";
     std::cout << "  <router> route\n";
     std::cout << "  <switch> mac\n";
+    std::cout << "  <host> http_server start|stop [docroot]\n";
+    std::cout << "  <host> http_get <url>\n";
+    std::cout << "  <host> dhcp_server start <pool_start> <pool_end> [mask] [gateway]\n";
+    std::cout << "  <host> dhcp_server stop\n";
+    std::cout << "  <host> dhcp_discover\n";
+    std::cout << "  <host> dns_server start|stop\n";
+    std::cout << "  <host> dns_add <name> <ip>\n";
+    std::cout << "  <host> dns_resolve <server_ip> <name>\n";
     std::cout << "  help\n";
     std::cout << "  quit\n";
 }

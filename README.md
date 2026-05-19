@@ -9,11 +9,11 @@ Komponen utama yang ada di repository:
 
 - Core: node, interface, link, packet, topology. (completed)
 - Layer 2: Ethernet frame, ARP, switch MAC table, VLAN. (completed)
-- Layer 3: IPv4, ICMP. (belum diimplementasikan)
-- Layer 4: TCP, UDP, TCP socket. (belum diimplementasikan)
-- Layer 7: DHCP server, DNS server, HTTP server, RIP, TCB socket. (belum diimplementasikan)
+- Layer 3: IPv4, ICMP, router (longest prefix match). (completed)
+- Layer 4: TCP state machine, UDP, transport manager. (completed)
+- Layer 7: MagiSocket wrapper API, DHCP (DORA), DNS, HTTP. (completed)
 - Middleboxes: ACL, NAT. (belum diimplementasikan)
-- CLI interaktif untuk manajemen topologi + perintah `mac`, `arp`, `ping`.
+- CLI interaktif untuk manajemen topologi + perintah `mac`, `arp`, `ping`, `traceroute`, TCP/UDP commands, dan perintah Layer 7.
 
 ## Prasyarat
 
@@ -76,8 +76,8 @@ Status berikut disesuaikan dengan modul yang sudah tersedia di source code:
 - [x] Milestone 1: Layer 2 (Ethernet, ARP, switch).
 - [x] Milestone 2: Layer 3 (IPv4, ICMP, router).
 - [x] Milestone 3: Layer 4 (TCP, UDP, socket layer).
-- [ ] Milestone 4: Layer 7 (DHCP, DNS, HTTP, RIP, TCB socket).
-- [ ] Milestone 5: Bonus feature (ACL dan NAT module).
+- [x] Milestone 4: Layer 7 (MagiSocket, DHCP, DNS, HTTP).
+- [ ] Milestone 5: Bonus feature (ACL, NAT, RIPv2, visualizer, GUI).
 
 ## Struktur Direktori Singkat
 
