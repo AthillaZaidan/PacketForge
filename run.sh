@@ -23,6 +23,10 @@ SOURCES=(
   src/layer4/tcp_socket.cpp
   src/layer4/transport.cpp
   src/layer4/udp.cpp
+  src/layer7/magi_socket.cpp
+  src/layer7/dhcp_server.cpp
+  src/layer7/dns_server.cpp
+  src/layer7/http_server.cpp
   src/utils/network_utils.cpp
 )
 
