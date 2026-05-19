@@ -159,8 +159,9 @@ void HostNode::handleIpv4(const Interface* /*fromInterface*/, const std::vector<
         return;
     }
 
-    // Only accept if destined for us
-    if (pkt.destIp() != stripCidr(ipAddress_)) {
+    // Accept unicast, broadcast (255.255.255.255), or any IPv4 when host has no IP yet
+    const std::string myIp = stripCidr(ipAddress_);
+    if (pkt.destIp() != myIp && pkt.destIp() != "255.255.255.255" && !myIp.empty()) {
         return;
     }
 
@@ -244,6 +245,18 @@ void HostNode::sendArpRequest(const std::string& targetIp) {
 
 void HostNode::sendPacketTo(const std::string& targetIp, uint16_t etherType, const std::vector<uint8_t>& payload) {
     std::string resolvedIp = resolveTargetIp(targetIp);
+
+    if (targetIp == "255.255.255.255" || resolvedIp == "255.255.255.255") {
+        auto* iface = findFirstLinkedInterface(this);
+        if (!iface) return;
+        EthernetFrame frame;
+        frame.setDstMac(macToBytes("FF:FF:FF:FF:FF:FF"));
+        frame.setSrcMac(macToBytes(iface->macAddress()));
+        frame.setEtherType(etherType);
+        frame.setPayload(payload);
+        iface->send(frame.toBytes());
+        return;
+    }
 
     if (arpCache_.hasEntry(resolvedIp)) {
         auto* iface = findFirstLinkedInterface(this);
