@@ -85,8 +85,10 @@ bool tcb::Cli::executeLine(const std::string& line) {
         std::string type;
         std::string name;
         if (!(iss >> type >> name)) {
-            std::cout << "usage: create <type> <name>\n";
+            std::cout << "usage: create <type> <name> [key=value ...]\n";
             std::cout << "  type: host | switch | router\n";
+            std::cout << "  host args: ip=<cidr> gw=<ip>\n";
+            std::cout << "  switch args: ports=<n>\n";
             return true;
         }
 
@@ -98,10 +100,40 @@ bool tcb::Cli::executeLine(const std::string& line) {
         }
 
         std::string message;
-        if (topology_.createNode(name, nodeType, message)) {
-            std::cout << message << "\n";
-        } else {
+        if (!topology_.createNode(name, nodeType, message)) {
             std::cout << "error: " << message << "\n";
+            return true;
+        }
+        std::cout << message << "\n";
+
+        auto created = topology_.nodes().find(name);
+        if (created == topology_.nodes().end()) return true;
+        Node* node = created->second.get();
+
+        std::string arg;
+        while (iss >> arg) {
+            auto eq = arg.find('=');
+            if (eq == std::string::npos) {
+                std::cout << "warning: ignoring '" << arg << "' (expected key=value)\n";
+                continue;
+            }
+            std::string key = arg.substr(0, eq);
+            std::string value = arg.substr(eq + 1);
+
+            if (auto* host = dynamic_cast<HostNode*>(node)) {
+                if (key == "ip") host->setIpAddress(value);
+                else if (key == "gw" || key == "gateway") host->setDefaultGateway(value);
+                else std::cout << "warning: unknown host arg '" << key << "'\n";
+            } else if (auto* sw = dynamic_cast<SwitchNode*>(node)) {
+                if (key == "ports") {
+                    try { sw->setNumPorts(std::stoi(value)); }
+                    catch (...) { std::cout << "warning: invalid ports='" << value << "'\n"; }
+                } else {
+                    std::cout << "warning: unknown switch arg '" << key << "'\n";
+                }
+            } else {
+                std::cout << "warning: arg '" << key << "' not supported for this node type\n";
+            }
         }
         return true;
     }
@@ -666,8 +698,10 @@ bool tcb::Cli::executeLine(const std::string& line) {
 
 void tcb::Cli::printHelp() const {
     std::cout << "available commands:\n";
-    std::cout << "  create <type> <name>\n";
+    std::cout << "  create <type> <name> [key=value ...]\n";
     std::cout << "    type: host | switch | router\n";
+    std::cout << "    host args: ip=<cidr> gw=<ip>\n";
+    std::cout << "    switch args: ports=<n>\n";
     std::cout << "  link <device1> <device2> [delay_ms]\n";
     std::cout << "    example: link H1 SW1:1\n";
     std::cout << "  unlink <device1> <device2>\n";
