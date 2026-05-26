@@ -1,0 +1,51 @@
+{
+  "hosts": [
+    {
+      "name": "H1",
+      "ip_address": "192.168.1.10/24",
+      "default_gateway": "192.168.1.1"
+    },
+    {
+      "name": "H2",
+      "ip_address": "192.168.3.10/24",
+      "default_gateway": "192.168.3.1"
+    }
+  ],
+  "switches": [
+    { "name": "SW1", "num_ports": 8, "vlans": [] },
+    { "name": "SW2", "num_ports": 8, "vlans": [] },
+    { "name": "SW3", "num_ports": 8, "vlans": [] }
+  ],
+  "routers": [
+    {
+      "name": "R1",
+      "interfaces": [
+        { "port": 1, "ip_address": "192.168.1.1/24" },
+        { "port": 2, "ip_address": "192.168.2.1/24" }
+      ],
+      "routing_table": [
+        { "destination": "192.168.1.0/24", "next_hop": "0.0.0.0", "interface": 1 },
+        { "destination": "192.168.2.0/24", "next_hop": "0.0.0.0", "interface": 2 }
+      ]
+    },
+    {
+      "name": "R2",
+      "interfaces": [
+        { "port": 1, "ip_address": "192.168.2.2/24" },
+        { "port": 2, "ip_address": "192.168.3.1/24" }
+      ],
+      "routing_table": [
+        { "destination": "192.168.2.0/24", "next_hop": "0.0.0.0", "interface": 1 },
+        { "destination": "192.168.3.0/24", "next_hop": "0.0.0.0", "interface": 2 }
+      ]
+    }
+  ],
+  "links": [
+    { "endpoints": ["H1", "SW1:1"], "delay": 1 },
+    { "endpoints": ["SW1:2", "R1:1"], "delay": 1 },
+    { "endpoints": ["R1:2", "SW2:1"], "delay": 1 },
+    { "endpoints": ["SW2:2", "R2:1"], "delay": 1 },
+    { "endpoints": ["R2:2", "SW3:1"], "delay": 1 },
+    { "endpoints": ["SW3:2", "H2"], "delay": 1 }
+  ]
+}

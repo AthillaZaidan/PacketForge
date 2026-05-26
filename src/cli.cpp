@@ -425,14 +425,29 @@ bool tcb::Cli::executeLine(const std::string& line) {
 
                 if (natAction == "enable") {
                     router->nat().setEnabled(true);
-                    auto* r = router;
-                    for (const auto& [port, iface] : r->interfaces()) {
-                        if (!iface->ipAddress().empty()) {
-                            router->nat().setPublicInterfaceIp(iface->ipAddress());
-                            break;
+                    std::string outsideArg;
+                    if (iss >> outsideArg) {
+                        router->nat().setPublicInterfaceIp(outsideArg);
+                    } else {
+                        for (const auto& [port, iface] : router->interfaces()) {
+                            if (!iface->ipAddress().empty()) {
+                                router->nat().setPublicInterfaceIp(iface->ipAddress());
+                                break;
+                            }
                         }
                     }
-                    std::cout << "[" << router->name() << ":NAT] Enabled\n";
+                    std::cout << "[" << router->name() << ":NAT] Enabled (outside=" << router->nat().publicIp() << ")\n";
+                    return true;
+                }
+
+                if (natAction == "outside") {
+                    std::string ip;
+                    if (!(iss >> ip)) {
+                        std::cout << "usage: <router> nat outside <ip>\n";
+                        return true;
+                    }
+                    router->nat().setPublicInterfaceIp(ip);
+                    std::cout << "[" << router->name() << ":NAT] Outside interface set to " << router->nat().publicIp() << "\n";
                     return true;
                 }
 

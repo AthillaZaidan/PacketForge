@@ -40,6 +40,14 @@ void NatTable::setPublicInterfaceIp(const std::string& ip) {
     publicInterfaceIp_ = stripCidr(ip);
 }
 
+bool NatTable::hasStaticMappingFor(const std::string& privateIp) const {
+    return staticMap_.find(stripCidr(privateIp)) != staticMap_.end();
+}
+
+bool NatTable::hasStaticReverseFor(const std::string& publicIp) const {
+    return staticReverse_.find(stripCidr(publicIp)) != staticReverse_.end();
+}
+
 std::string NatTable::translateOutbound(const std::string& srcIp, uint16_t srcPort,
                                          std::string& outNewIp, uint16_t& outNewPort) {
     std::string priv = stripCidr(srcIp);

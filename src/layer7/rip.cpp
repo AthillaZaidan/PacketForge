@@ -142,27 +142,30 @@ void RipEngine::triggerUpdate() {
     addConnectedRoutes();
     std::cout << "[" << router_->name() << ":RIP] Triggering RIP update. Routes: " << ripRoutes_.size() << "\n";
 
-    // Build RIP message with all routes
-    RipMessage msg;
-    msg.command = RipMessage::COMMAND_RESPONSE;
-    msg.routes() = ripRoutes_;
-
-    // For each connected route, fix the next hop to the interface IP
-    // and send out each interface that has an IP
     for (const auto& [port, iface] : router_->interfaces()) {
         if (iface->ipAddress().empty() || !iface->link()) continue;
 
-        // Set next hop for connected routes on this interface
-        for (auto& r : msg.routes()) {
-            if (r.metric == 1 && r.nextHop == "0.0.0.0") {
-                r.nextHop = stripCidr(iface->ipAddress());
+        std::string srcIp = stripCidr(iface->ipAddress());
+        std::string ifaceIp;
+        int ifacePrefix = 0;
+        parseCidr(iface->ipAddress(), ifaceIp, ifacePrefix);
+
+        RipMessage msg;
+        msg.command = RipMessage::COMMAND_RESPONSE;
+        for (const auto& r : ripRoutes_) {
+            // Split horizon: don't advertise routes whose next hop is on this interface.
+            if (!r.nextHop.empty() && r.nextHop != "0.0.0.0" &&
+                isSameSubnet(r.nextHop, ifaceIp, ifacePrefix)) {
+                continue;
             }
+            RipRoute out = r;
+            if (out.metric == 1 && out.nextHop == "0.0.0.0") {
+                out.nextHop = srcIp;
+            }
+            msg.routes().push_back(out);
         }
 
         auto ripBytes = msg.toBytes();
-
-        // Send via UDP broadcast (255.255.255.255) on RIP port
-        std::string srcIp = stripCidr(iface->ipAddress());
 
         UdpDatagram dg;
         dg.setSourcePort(RipMessage::RIP_PORT);
@@ -244,52 +247,41 @@ void RipEngine::handleRipMessage(const std::string& srcIp, const RipMessage& msg
 void RipEngine::rebuildRoutingTableFromRip() {
     router_->clearDynamicRoutes();
 
+    std::string rrNetIp;
+    int rrPrefix = 0;
     for (const auto& rr : ripRoutes_) {
         if (rr.metric >= 16) continue;
+        if (!parseCidr(rr.network, rrNetIp, rrPrefix)) continue;
 
-        // Find which interface reaches the next hop
         int outPort = -1;
-        for (const auto& [port, iface] : router_->interfaces()) {
-            if (!iface->ipAddress().empty()) {
-                std::string ifaceIp = stripCidr(iface->ipAddress());
-                // For connected routes (metric 1) or routes where next hop is this interface's network
-                outPort = port;
-                break; // just pick the first available
-            }
-        }
 
-        // Better: find interface whose network matches nextHop
-        outPort = -1;
-        for (const auto& [port, iface] : router_->interfaces()) {
-            if (iface->ipAddress().empty()) continue;
-            std::string ifaceIp = stripCidr(iface->ipAddress());
-            std::string ifaceNet;
-            int ifacePrefix = 0;
-            if (parseCidr(iface->ipAddress(), ifaceNet, ifacePrefix)) {
-                if (rr.metric == 1) {
-                    outPort = port;
-                    break;
-                }
-                if (isSameSubnet(rr.nextHop, ifaceNet, ifacePrefix)) {
-                    outPort = port;
-                    break;
-                }
-            }
-        }
-
-        if (outPort < 0) {
+        if (rr.metric == 1) {
             for (const auto& [port, iface] : router_->interfaces()) {
-                if (!iface->ipAddress().empty()) { outPort = port; break; }
+                if (iface->ipAddress().empty()) continue;
+                std::string ifaceIp;
+                int ifacePrefix = 0;
+                if (!parseCidr(iface->ipAddress(), ifaceIp, ifacePrefix)) continue;
+                if (ifacePrefix == rrPrefix &&
+                    getNetworkAddress(ifaceIp, ifacePrefix) == getNetworkAddress(rrNetIp, rrPrefix)) {
+                    outPort = port;
+                    break;
+                }
+            }
+        } else {
+            for (const auto& [port, iface] : router_->interfaces()) {
+                if (iface->ipAddress().empty() || rr.nextHop.empty() || rr.nextHop == "0.0.0.0") continue;
+                std::string ifaceIp;
+                int ifacePrefix = 0;
+                if (!parseCidr(iface->ipAddress(), ifaceIp, ifacePrefix)) continue;
+                if (isSameSubnet(rr.nextHop, ifaceIp, ifacePrefix)) {
+                    outPort = port;
+                    break;
+                }
             }
         }
 
         if (outPort < 0) continue;
 
-        RouteEntry re;
-        re.destination = rr.network;
-        re.nextHop = rr.nextHop;
-        re.interfacePort = outPort;
-        re.metric = rr.metric;
         router_->addRoute(rr.network, rr.nextHop, outPort, rr.metric);
     }
 }

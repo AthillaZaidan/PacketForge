@@ -24,7 +24,9 @@ void RouterNode::setRoutingTable(std::vector<RouteEntry> routes) {
 
 void RouterNode::addRoute(const std::string& dest, const std::string& nextHop, int port, int metric) {
     for (auto& existing : routingTable_) {
-        if (existing.destination == dest && existing.nextHop == nextHop && existing.interfacePort == port) {
+        if (existing.destination == dest) {
+            existing.nextHop = nextHop;
+            existing.interfacePort = port;
             existing.metric = metric;
             return;
         }
@@ -89,28 +91,33 @@ void RouterNode::handleArp(const Interface* fromInterface, const std::vector<uin
             }
         }
 
-        // NAT: respond to ARP for public IPs
+        // NAT: proxy ARP for any address that maps back to a private host.
         if (natTable_.isEnabled()) {
-            for (const auto& entry : natTable_.entries()) {
+            bool isMapped = natTable_.hasStaticReverseFor(arp.targetIp());
+            if (!isMapped) {
+                for (const auto& entry : natTable_.entries()) {
+                    if (entry.publicIp == arp.targetIp()) { isMapped = true; break; }
+                }
+            }
+            if (isMapped) {
                 for (const auto& [port, iface] : interfaces()) {
-                    if (stripCidr(iface->ipAddress()) == arp.targetIp() ||
-                        entry.publicIp == arp.targetIp()) {
-                        if (stripCidr(iface->ipAddress()) != entry.publicIp) continue;
-                        ARPMessage reply;
-                        reply.setOpcode(ARP_OPCODE_REPLY);
-                        reply.setSenderMac(macToBytes(iface->macAddress()));
-                        reply.setSenderIp(arp.targetIp());
-                        reply.setTargetMac(arp.senderMac());
-                        reply.setTargetIp(arp.senderIp());
+                    if (stripCidr(iface->ipAddress()) != natTable_.publicIp()) continue;
+                    std::cout << "[" << name() << ":NAT] Proxy ARP reply for " << arp.targetIp()
+                              << " (MAC " << iface->macAddress() << ")\n";
+                    ARPMessage reply;
+                    reply.setOpcode(ARP_OPCODE_REPLY);
+                    reply.setSenderMac(macToBytes(iface->macAddress()));
+                    reply.setSenderIp(arp.targetIp());
+                    reply.setTargetMac(arp.senderMac());
+                    reply.setTargetIp(arp.senderIp());
 
-                        EthernetFrame frm;
-                        frm.setDstMac(arp.senderMac());
-                        frm.setSrcMac(macToBytes(iface->macAddress()));
-                        frm.setEtherType(ETHER_TYPE_ARP);
-                        frm.setPayload(reply.toBytes());
-                        fromInterface->send(frm.toBytes());
-                        return;
-                    }
+                    EthernetFrame frm;
+                    frm.setDstMac(arp.senderMac());
+                    frm.setSrcMac(macToBytes(iface->macAddress()));
+                    frm.setEtherType(ETHER_TYPE_ARP);
+                    frm.setPayload(reply.toBytes());
+                    fromInterface->send(frm.toBytes());
+                    return;
                 }
             }
         }
@@ -169,18 +176,36 @@ void RouterNode::handleIpv4(const Interface* fromInterface, const std::vector<ui
         }
     }
 
-    // NAT inbound translation
+    // NAT inbound: rewrite destination IP (and port for PAT) when packet targets a mapped public address.
     if (natTable_.isEnabled()) {
+        uint16_t curDstPort = (pkt.protocol() == Ipv4Packet::PROTO_TCP) ? tcpDstPort
+                            : (pkt.protocol() == Ipv4Packet::PROTO_UDP) ? udpDstPort : 0;
         std::string origIp;
         uint16_t origPort = 0;
-        std::string result = natTable_.translateInbound(pkt.destIp(),
-            (pkt.protocol() == Ipv4Packet::PROTO_TCP) ? tcpDstPort :
-            (pkt.protocol() == Ipv4Packet::PROTO_UDP) ? udpDstPort : 0,
-            origIp, origPort);
+        std::string result = natTable_.translateInbound(pkt.destIp(), curDstPort, origIp, origPort);
 
-        if (!result.empty()) {
-            std::cout << "[" << name() << ":NAT] Inbound " << pkt.destIp() << " -> " << origIp << "\n";
+        if (!result.empty() && !origIp.empty()) {
+            std::cout << "[" << name() << ":NAT] Inbound " << pkt.destIp() << ":" << curDstPort
+                      << " -> " << origIp << ":" << origPort << "\n";
+            pkt.setDestIp(origIp);
             actualDest = origIp;
+            if (pkt.protocol() == Ipv4Packet::PROTO_TCP && origPort != 0) {
+                auto seg = TCPSegment::fromBytes(pkt.payload());
+                if (seg.has_value()) {
+                    seg->setDestPort(origPort);
+                    pkt.setPayload(seg->toBytesWithChecksum(pkt.sourceIp(), pkt.destIp()));
+                    tcpDstPort = origPort;
+                }
+            } else if (pkt.protocol() == Ipv4Packet::PROTO_UDP && origPort != 0) {
+                auto dg = UdpDatagram::fromBytes(pkt.payload());
+                if (dg.has_value()) {
+                    dg->setDestPort(origPort);
+                    pkt.setPayload(dg->toBytesWithChecksum(pkt.sourceIp(), pkt.destIp()));
+                    udpDstPort = origPort;
+                }
+            }
+            pkt.setChecksum(0);
+            pkt.setChecksum(pkt.calculateChecksum());
         }
     }
 
@@ -209,48 +234,45 @@ void RouterNode::handleIpv4(const Interface* fromInterface, const std::vector<ui
         return;
     }
 
-    // NAT outbound: translate source IP before processing further
+    // NAT outbound: rewrite source if a static mapping exists, or if the source is on the
+    // incoming interface's subnet and that interface is not the designated public side.
     if (natTable_.isEnabled()) {
-        // Check if source is from private side
-        bool isPrivate = false;
-        for (const auto& [port, iface] : interfaces()) {
-            if (!iface->ipAddress().empty()) {
-                std::string ifaceIp;
-                int ifacePrefix = 0;
-                if (parseCidr(iface->ipAddress(), ifaceIp, ifacePrefix)) {
-                    if (isSameSubnet(pkt.sourceIp(), ifaceIp, ifacePrefix) && port != fromInterface->portNumber()) {
-                        isPrivate = true;
-                        break;
-                    }
-                }
+        bool shouldTranslate = natTable_.hasStaticMappingFor(pkt.sourceIp());
+
+        if (!shouldTranslate) {
+            std::string ifaceIp;
+            int ifacePrefix = 0;
+            if (!fromInterface->ipAddress().empty() &&
+                parseCidr(fromInterface->ipAddress(), ifaceIp, ifacePrefix) &&
+                isSameSubnet(pkt.sourceIp(), ifaceIp, ifacePrefix) &&
+                stripCidr(fromInterface->ipAddress()) != natTable_.publicIp()) {
+                shouldTranslate = true;
             }
         }
 
-        if (isPrivate) {
+        if (shouldTranslate) {
+            uint16_t curSrcPort = (pkt.protocol() == Ipv4Packet::PROTO_TCP) ? tcpSrcPort
+                                : (pkt.protocol() == Ipv4Packet::PROTO_UDP) ? udpSrcPort : 0;
             std::string newIp;
-            uint16_t newPort = 0;
-            natTable_.translateOutbound(pkt.sourceIp(),
-                (pkt.protocol() == Ipv4Packet::PROTO_TCP) ? tcpSrcPort :
-                (pkt.protocol() == Ipv4Packet::PROTO_UDP) ? udpSrcPort : 0,
-                newIp, newPort);
+            uint16_t newPort = curSrcPort;
+            natTable_.translateOutbound(pkt.sourceIp(), curSrcPort, newIp, newPort);
 
-            if (!newIp.empty()) {
-                std::cout << "[" << name() << ":NAT] Outbound " << pkt.sourceIp()
+            if (!newIp.empty() && newIp != stripCidr(pkt.sourceIp())) {
+                std::cout << "[" << name() << ":NAT] Outbound " << pkt.sourceIp() << ":" << curSrcPort
                           << " -> " << newIp << ":" << newPort << "\n";
                 pkt.setSourceIp(newIp);
 
-                // Update TCP/UDP source port in payload
                 if (pkt.protocol() == Ipv4Packet::PROTO_TCP && newPort != 0) {
-                    auto tcpSeg = TCPSegment::fromBytes(pkt.payload());
-                    if (tcpSeg.has_value()) {
-                        tcpSeg->setSourcePort(newPort);
-                        pkt.setPayload(tcpSeg->toBytesWithChecksum(pkt.sourceIp(), pkt.destIp()));
+                    auto seg = TCPSegment::fromBytes(pkt.payload());
+                    if (seg.has_value()) {
+                        seg->setSourcePort(newPort);
+                        pkt.setPayload(seg->toBytesWithChecksum(pkt.sourceIp(), pkt.destIp()));
                     }
                 } else if (pkt.protocol() == Ipv4Packet::PROTO_UDP && newPort != 0) {
-                    auto udpDg = UdpDatagram::fromBytes(pkt.payload());
-                    if (udpDg.has_value()) {
-                        udpDg->setSourcePort(newPort);
-                        pkt.setPayload(udpDg->toBytesWithChecksum(pkt.sourceIp(), pkt.destIp()));
+                    auto dg = UdpDatagram::fromBytes(pkt.payload());
+                    if (dg.has_value()) {
+                        dg->setSourcePort(newPort);
+                        pkt.setPayload(dg->toBytesWithChecksum(pkt.sourceIp(), pkt.destIp()));
                     }
                 }
             }

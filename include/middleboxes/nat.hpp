@@ -44,6 +44,9 @@ public:
     bool isEnabled() const { return enabled_; }
     void setEnabled(bool v) { enabled_ = v; }
     NatType type() const { return type_; }
+    const std::string& publicIp() const { return publicInterfaceIp_; }
+    bool hasStaticMappingFor(const std::string& privateIp) const;
+    bool hasStaticReverseFor(const std::string& publicIp) const;
 
 private:
     bool enabled_ = false;
