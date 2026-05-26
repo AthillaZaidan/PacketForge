@@ -28,6 +28,7 @@ SOURCES=(
   src/layer7/dns_server.cpp
   src/layer7/http_server.cpp
   src/utils/network_utils.cpp
+  src/utils/visualizer.cpp
 )
 
 TARGET="build/tcb_system"

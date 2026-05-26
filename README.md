@@ -77,7 +77,8 @@ Status berikut disesuaikan dengan modul yang sudah tersedia di source code:
 - [x] Milestone 2: Layer 3 (IPv4, ICMP, router).
 - [x] Milestone 3: Layer 4 (TCP, UDP, socket layer).
 - [x] Milestone 4: Layer 7 (MagiSocket, DHCP, DNS, HTTP).
-- [ ] Milestone 5: Bonus feature (ACL, NAT, RIPv2, visualizer, GUI).
+- [x] Milestone 5 (bonus): Topology Visualizer (`visualize` → SVG / DOT).
+- [ ] Milestone 5 (bonus lainnya): ACL, NAT, RIPv2, GUI, fragmentation.
 
 ## Struktur Direktori Singkat
 

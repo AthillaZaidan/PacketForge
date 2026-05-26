@@ -13,6 +13,7 @@
 #include "layer7/dns_server.hpp"
 #include "layer7/http_server.hpp"
 #include "utils/network_utils.hpp"
+#include "utils/visualizer.hpp"
 
 #include <algorithm>
 #include <fstream>
@@ -222,6 +223,22 @@ bool tcb::Cli::executeLine(const std::string& line) {
         } else {
             std::cout << "error: " << message << "\n";
         }
+        return true;
+    }
+
+    if (command == "visualize") {
+        std::string path;
+        iss >> path;
+        if (path.empty()) path = "topology.svg";
+
+        std::string message;
+        bool ok;
+        if (path.size() >= 4 && path.substr(path.size() - 4) == ".dot") {
+            ok = Visualizer::exportDot(topology_, path, message);
+        } else {
+            ok = Visualizer::exportSvg(topology_, path, message);
+        }
+        std::cout << (ok ? "" : "error: ") << message << "\n";
         return true;
     }
 
@@ -722,6 +739,7 @@ void tcb::Cli::printHelp() const {
     std::cout << "  <host> dns_server start|stop\n";
     std::cout << "  <host> dns_add <name> <ip>\n";
     std::cout << "  <host> dns_resolve <server_ip> <name>\n";
+    std::cout << "  visualize [filename.svg|filename.dot]\n";
     std::cout << "  help\n";
     std::cout << "  quit\n";
 }
