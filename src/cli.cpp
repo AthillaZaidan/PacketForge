@@ -9,14 +9,17 @@
 #include "layer3/icmp.hpp"
 #include "layer4/tcp_socket.hpp"
 #include "layer4/transport.hpp"
+#include "layer4/udp.hpp"
 #include "layer7/dhcp_server.hpp"
 #include "layer7/dns_server.hpp"
 #include "layer7/http_server.hpp"
+#include "layer7/rip.hpp"
 #include "utils/network_utils.hpp"
 #include "utils/visualizer.hpp"
 
 #include <algorithm>
 #include <fstream>
+#include <iomanip>
 #include <iostream>
 #include <map>
 #include <sstream>
@@ -190,6 +193,15 @@ bool tcb::Cli::executeLine(const std::string& line) {
         std::string message;
         if (topology_.unlinkNodes(nodeA, portA, nodeB, portB, message)) {
             std::cout << message << "\n";
+
+            // Auto-trigger RIP updates on link changes
+            for (auto& [name, node] : topology_.nodes()) {
+                if (auto* r = dynamic_cast<RouterNode*>(node.get())) {
+                    if (r->rip().enabled) {
+                        r->rip().triggerUpdate();
+                    }
+                }
+            }
         } else {
             std::cout << "error: " << message << "\n";
         }
@@ -328,11 +340,189 @@ bool tcb::Cli::executeLine(const std::string& line) {
                     for (const auto& entry : table) {
                         std::cout << "  " << entry.destination
                                   << " via " << entry.nextHop
-                                  << " dev port" << entry.interfacePort << "\n";
+                                  << " port" << entry.interfacePort
+                                  << " metric=" << entry.metric << "\n";
                     }
                 }
                 return true;
             }
+
+            // ─── ACL Commands ────────────────────────────────────
+            if (subcommand == "acl") {
+                std::string action;
+                if (!(iss >> action)) {
+                    std::cout << "usage: <router> acl add|del|show|clear ...\n";
+                    return true;
+                }
+
+                if (action == "add") {
+                    std::string aclAction, src, dst;
+                    if (!(iss >> aclAction >> src >> dst)) {
+                        std::cout << "usage: <router> acl add permit|deny <src_ip[/mask]> <dst_ip[/mask]> [protocol] [src_port] [dst_port]\n";
+                        std::cout << "  use 'any' for wildcard\n";
+                        return true;
+                    }
+                    int proto = 0, sPort = 0, dPort = 0;
+                    std::string protoStr, sPortStr, dPortStr;
+                    if (iss >> protoStr) {
+                        if (protoStr == "tcp") proto = Ipv4Packet::PROTO_TCP;
+                        else if (protoStr == "udp") proto = Ipv4Packet::PROTO_UDP;
+                        else if (protoStr == "icmp") proto = Ipv4Packet::PROTO_ICMP;
+                        else proto = std::stoi(protoStr);
+                    }
+                    if (iss >> sPortStr) sPort = static_cast<uint16_t>(std::stoi(sPortStr));
+                    if (iss >> dPortStr) dPort = static_cast<uint16_t>(std::stoi(dPortStr));
+
+                    int id = router->acl().addRule(aclAction, src, dst, static_cast<uint8_t>(proto), sPort, dPort);
+                    std::cout << "[" << router->name() << ":ACL] Rule " << id << " added: " << aclAction << " " << src << " -> " << dst;
+                    if (proto != 0) std::cout << " proto=" << (int)proto;
+                    if (sPort != 0) std::cout << " sport=" << sPort;
+                    if (dPort != 0) std::cout << " dport=" << dPort;
+                    std::cout << "\n";
+                    return true;
+                }
+
+                if (action == "del") {
+                    int id;
+                    if (!(iss >> id)) { std::cout << "usage: <router> acl del <id>\n"; return true; }
+                    if (router->acl().removeRule(id))
+                        std::cout << "[" << router->name() << ":ACL] Rule " << id << " removed\n";
+                    else
+                        std::cout << "[" << router->name() << ":ACL] Rule " << id << " not found\n";
+                    return true;
+                }
+
+                if (action == "show") {
+                    const auto& rules = router->acl().rules();
+                    std::cout << "ACL Table for " << router->name() << ":\n";
+                    if (rules.empty()) { std::cout << "  (empty)\n"; return true; }
+                    for (const auto& r : rules) {
+                        std::cout << "  [" << r.id << "] " << r.action << " src=" << (r.srcIp.empty() ? "any" : r.srcIp)
+                                  << " dst=" << (r.dstIp.empty() ? "any" : r.dstIp)
+                                  << " proto=" << (int)r.protocol
+                                  << " sport=" << r.srcPort << " dport=" << r.dstPort << "\n";
+                    }
+                    return true;
+                }
+
+                if (action == "clear") {
+                    router->acl().clear();
+                    std::cout << "[" << router->name() << ":ACL] All rules cleared\n";
+                    return true;
+                }
+
+                std::cout << "unknown ACL action: " << action << "\n";
+                return true;
+            }
+
+            // ─── NAT Commands ────────────────────────────────────
+            if (subcommand == "nat") {
+                std::string natAction;
+                if (!(iss >> natAction)) {
+                    std::cout << "usage: <router> nat enable|disable|static|pool|show ...\n";
+                    return true;
+                }
+
+                if (natAction == "enable") {
+                    router->nat().setEnabled(true);
+                    auto* r = router;
+                    for (const auto& [port, iface] : r->interfaces()) {
+                        if (!iface->ipAddress().empty()) {
+                            router->nat().setPublicInterfaceIp(iface->ipAddress());
+                            break;
+                        }
+                    }
+                    std::cout << "[" << router->name() << ":NAT] Enabled\n";
+                    return true;
+                }
+
+                if (natAction == "disable") {
+                    router->nat().setEnabled(false);
+                    std::cout << "[" << router->name() << ":NAT] Disabled\n";
+                    return true;
+                }
+
+                if (natAction == "static") {
+                    std::string privIp, pubIp;
+                    if (!(iss >> privIp >> pubIp)) {
+                        std::cout << "usage: <router> nat static <private_ip> <public_ip>\n";
+                        return true;
+                    }
+                    router->nat().addStaticMapping(privIp, pubIp);
+                    std::cout << "[" << router->name() << ":NAT] Static mapping " << privIp << " <-> " << pubIp << "\n";
+                    return true;
+                }
+
+                if (natAction == "pool") {
+                    std::string poolStart, poolEnd;
+                    if (!(iss >> poolStart >> poolEnd)) {
+                        std::cout << "usage: <router> nat pool <start_ip> <end_ip>\n";
+                        return true;
+                    }
+                    router->nat().setPool(poolStart, poolEnd, NatType::Dynamic);
+                    std::cout << "[" << router->name() << ":NAT] Pool set " << poolStart << "-" << poolEnd << "\n";
+                    return true;
+                }
+
+                if (natAction == "show") {
+                    std::cout << "NAT Table for " << router->name() << " (enabled=" << (router->nat().isEnabled() ? "yes" : "no") << "):\n";
+                    const auto& entries = router->nat().entries();
+                    if (entries.empty()) { std::cout << "  (empty)\n"; return true; }
+                    for (const auto& e : entries) {
+                        std::cout << "  " << e.privateIp << ":" << e.privatePort
+                                  << " -> " << e.publicIp << ":" << e.publicPort
+                                  << " [" << (e.type == NatType::Static ? "static" : (e.type == NatType::PAT ? "PAT" : "dynamic")) << "]\n";
+                    }
+                    return true;
+                }
+
+                std::cout << "unknown NAT action: " << natAction << "\n";
+                return true;
+            }
+
+            // ─── RIP Commands ────────────────────────────────────
+            if (subcommand == "rip") {
+                std::string ripAction;
+                if (!(iss >> ripAction)) {
+                    std::cout << "usage: <router> rip enable|disable|update|show\n";
+                    return true;
+                }
+
+                if (ripAction == "enable") {
+                    router->rip().enabled = true;
+                    router->rip().addConnectedRoutes();
+                    router->rip().rebuildRoutingTableFromRip();
+                    std::cout << "[" << router->name() << ":RIP] Enabled\n";
+                    return true;
+                }
+
+                if (ripAction == "disable") {
+                    router->rip().enabled = false;
+                    router->clearDynamicRoutes();
+                    std::cout << "[" << router->name() << ":RIP] Disabled\n";
+                    return true;
+                }
+
+                if (ripAction == "update") {
+                    router->rip().triggerUpdate();
+                    std::cout << "[" << router->name() << ":RIP] Update triggered\n";
+                    return true;
+                }
+
+                if (ripAction == "show") {
+                    std::cout << "RIP Table for " << router->name() << " (enabled=" << (router->rip().enabled ? "yes" : "no") << "):\n";
+                    const auto& routes = router->rip().ripRoutes();
+                    if (routes.empty()) { std::cout << "  (empty)\n"; return true; }
+                    for (const auto& rr : routes) {
+                        std::cout << "  " << rr.network << " via " << rr.nextHop << " metric=" << rr.metric << "\n";
+                    }
+                    return true;
+                }
+
+                std::cout << "unknown RIP action: " << ripAction << "\n";
+                return true;
+            }
+
             if (subcommand == "arp") {
                 const auto& cache = router->arpCache();
                 std::cout << "ARP Cache for " << router->name() << ":\n";
@@ -724,6 +914,8 @@ void tcb::Cli::printHelp() const {
     std::cout << "  unlink <device1> <device2>\n";
     std::cout << "    example: unlink H1 SW1:1\n";
     std::cout << "  topology\n";
+    std::cout << "  visualize [filename.svg]\n";
+    std::cout << "    exports topology graph as SVG\n";
     std::cout << "  save [filename]\n";
     std::cout << "  load [filename]\n";
     std::cout << "  <host> ping <ip>\n";
@@ -731,10 +923,14 @@ void tcb::Cli::printHelp() const {
     std::cout << "  <host|router> arp\n";
     std::cout << "  <router> route\n";
     std::cout << "  <switch> mac\n";
+    std::cout << "  <router> acl add|del|show|clear ...\n";
+    std::cout << "    example: R1 acl add deny 192.168.1.0/24 10.0.0.5\n";
+    std::cout << "  <router> nat enable|disable|static|pool|show ...\n";
+    std::cout << "    example: R1 nat static 192.168.1.10 10.0.0.100\n";
+    std::cout << "  <router> rip enable|disable|update|show\n";
     std::cout << "  <host> http_server start|stop [docroot]\n";
     std::cout << "  <host> http_get <url>\n";
-    std::cout << "  <host> dhcp_server start <pool_start> <pool_end> [mask] [gateway]\n";
-    std::cout << "  <host> dhcp_server stop\n";
+    std::cout << "  <host> dhcp_server start ...\n";
     std::cout << "  <host> dhcp_discover\n";
     std::cout << "  <host> dns_server start|stop\n";
     std::cout << "  <host> dns_add <name> <ip>\n";
