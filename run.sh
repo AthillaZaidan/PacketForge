@@ -27,6 +27,9 @@ SOURCES=(
   src/layer7/dhcp_server.cpp
   src/layer7/dns_server.cpp
   src/layer7/http_server.cpp
+  src/layer7/rip.cpp
+  src/middleboxes/acl.cpp
+  src/middleboxes/nat.cpp
   src/utils/network_utils.cpp
   src/utils/visualizer.cpp
 )

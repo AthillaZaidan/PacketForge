@@ -12,8 +12,10 @@ Komponen utama yang ada di repository:
 - Layer 3: IPv4, ICMP, router (longest prefix match). (completed)
 - Layer 4: TCP state machine, UDP, transport manager. (completed)
 - Layer 7: MagiSocket wrapper API, DHCP (DORA), DNS, HTTP. (completed)
-- Middleboxes: ACL, NAT. (belum diimplementasikan)
-- CLI interaktif untuk manajemen topologi + perintah `mac`, `arp`, `ping`, `traceroute`, TCP/UDP commands, dan perintah Layer 7.
+- Middleboxes: ACL (firewall), NAT/PAT (mapping table). (completed)
+- Dynamic routing: RIPv2 (enable/disable/update/show). (completed)
+- Topology Visualizer: SVG dan DOT export (`visualize`). (completed)
+- CLI interaktif: topologi, `mac`, `arp`, `ping`, `traceroute`, TCP/UDP, L7 (HTTP/DNS/DHCP), bonus (`acl`, `nat`, `rip`, `visualize`).
 
 ## Prasyarat
 
@@ -60,13 +62,35 @@ Tcb>
 Contoh sesi singkat:
 
 ```text
-Tcb> create host H1
-Tcb> create switch SW1
+Tcb> create host H1 ip=192.168.1.10/24 gw=192.168.1.1
+Tcb> create switch SW1 ports=8
 Tcb> link H1 SW1:1 10
 Tcb> topology
 Tcb> save test/topology.json
 Tcb> quit
 ```
+
+### Referensi command utama
+
+| Perintah | Keterangan |
+|---|---|
+| `create <type> <name> [key=value ...]` | Buat node (`host`, `switch`, `router`). Args opsional: `ip=`, `gw=`, `ports=`. |
+| `link <a> <b> [delay_ms]` | Sambungkan dua interface. |
+| `unlink <a> <b>` | Putus link (memicu RIP update bila aktif). |
+| `save [file]` / `load [file]` | Simpan / muat topologi ke JSON. |
+| `topology` | List node + link. |
+| `visualize [file.svg\|.dot]` | Export graf topologi. |
+| `<host> ping/traceroute <ip>` | ICMP echo / hop-by-hop. |
+| `<host> tcp_listen/tcp_connect/tcp_send/tcp_close/tcp_buffer` | Socket TCP. |
+| `<host> udp_listen/udp_send` | Datagram UDP. |
+| `<host> http_server start/stop [docroot]` / `http_get <url>` | HTTP server/client. |
+| `<host> dhcp_server start <start> <end> [mask] [gw]` / `dhcp_discover` | DORA. |
+| `<host> dns_server start/stop` / `dns_add <name> <ip>` / `dns_resolve <server> <name>` | DNS. |
+| `<router> route/arp` | Inspeksi routing & ARP cache. |
+| `<router> acl add/del/show/clear ...` | Firewall ACL. |
+| `<router> nat enable/disable/static/pool/show` | NAT/PAT. |
+| `<router> rip enable/disable/update/show` | RIPv2. |
+| `<switch> mac` | MAC table switch. |
 
 ## Status Milestone
 
@@ -77,8 +101,11 @@ Status berikut disesuaikan dengan modul yang sudah tersedia di source code:
 - [x] Milestone 2: Layer 3 (IPv4, ICMP, router).
 - [x] Milestone 3: Layer 4 (TCP, UDP, socket layer).
 - [x] Milestone 4: Layer 7 (MagiSocket, DHCP, DNS, HTTP).
-- [x] Milestone 5 (bonus): Topology Visualizer (`visualize` → SVG / DOT).
-- [ ] Milestone 5 (bonus lainnya): ACL, NAT, RIPv2, GUI, fragmentation.
+- [x] Bonus: Topology Visualizer (SVG + DOT).
+- [x] Bonus: ACL Firewall (router-level deny/permit).
+- [x] Bonus: NAT/PAT (static mapping + pool + enable/disable).
+- [x] Bonus: Dynamic Routing RIPv2 (enable, manual update, show).
+- [ ] Bonus belum: GUI/Web Dashboard, IP Fragmentation, Async/Concurrent Engine.
 
 ## Struktur Direktori Singkat
 
@@ -94,7 +121,7 @@ Makefile        # Script build dan run utama
 
 Silakan sesuaikan sesuai kontribusi final tim:
 
-- Made Branenda Jordhy (13524026) : milestone 4, topology visualizer, resolve revisi spek, lg ngerjain gui (if possible)
+- Made Branenda Jordhy (13524026) : milestone 4, topology visualizer, resolve revisi spek
 - Muhammad Nur Majiid (13524028) : milestone 0, CLI, JSON load/save
 - Jason Edward Salim (13524034) : milestone 3
 - Athilla Zaidan Zidna Fann (13524068) : milestone 2
