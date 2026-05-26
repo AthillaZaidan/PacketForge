@@ -94,7 +94,7 @@ Makefile        # Script build dan run utama
 
 Silakan sesuaikan sesuai kontribusi final tim:
 
-- Made Branenda Jordhy (13524026) : hehehe
+- Made Branenda Jordhy (13524026) : milestone 4, topology visualizer, resolve revisi spek, lg ngerjain gui (if possible)
 - Muhammad Nur Majiid (13524028) : milestone 0, CLI, JSON load/save
 - Jason Edward Salim (13524034) : milestone 3
 - Athilla Zaidan Zidna Fann (13524068) : milestone 2
